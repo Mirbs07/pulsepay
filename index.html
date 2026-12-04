@@ -81,6 +81,9 @@ function todayISO(){const n=new Date();return n.getFullYear()+'-'+pad(n.getMonth
 function addM(dt,k){let y=+dt.slice(0,4),m=+dt.slice(5,7)-1+k,d=+dt.slice(8);y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+pad(m+1)+'-'+pad(Math.min(d,new Date(y,m+1,0).getDate()))}
 function ymISO(y,m,refDay){y=+y;m=+m;const maxD=new Date(y,m+1,0).getDate();const d=Math.min(Math.max(1,+refDay||1),maxD);return y+'-'+pad(m+1)+'-'+pad(d)}
 function pd(s){const r=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s).trim());if(!r)return null;const y=+r[3];if(y<1990||y>2200)return null;const d=new Date(y,+r[2]-1,+r[1]);return d.getMonth()==+r[2]-1&&d.getDate()==+r[1]?r[3]+'-'+pad(+r[2])+'-'+pad(+r[1]):null}
+function parseInst(raw){const s=String(raw||'').trim();if(!s)return{n:1,t:1,hasInstallment:false};const m=/^(\d+)\s*\/\s*(\d+)$/.exec(s);if(m){const t=Math.min(60,Math.max(1,+m[2]));const n=Math.min(t,Math.max(1,+m[1]));return{n,t,hasInstallment:t>1}}const onlyNum=/^\d+$/.exec(s);if(onlyNum){const t=Math.min(60,Math.max(1,+onlyNum[0]));return{n:1,t,hasInstallment:t>1}}return{n:1,t:1,hasInstallment:false}}
+function calcInstallmentAmounts(totalAmount,count,mode){count=Math.max(1,Math.min(60,Math.floor(count)||1));const tot=Math.max(0,nz(totalAmount));if(count<=1)return[+tot.toFixed(2)];if(mode==='per'){const per=+tot.toFixed(2);return Array.from({length:count},()=>per)}const totalCents=Math.round(tot*100);const baseCents=Math.floor(totalCents/count);const remCents=totalCents-(baseCents*count);return Array.from({length:count},(_,idx)=>{const cents=baseCents+(idx<remCents?1:0);return +(cents/100).toFixed(2)})}
+function sortTxList(list,mode){const a=[...list];if(mode==='val_desc')return a.sort((x,y)=>nz(y.amount)-nz(x.amount)||String(y.iso).localeCompare(String(x.iso)));if(mode==='val_asc')return a.sort((x,y)=>nz(x.amount)-nz(y.amount)||String(y.iso).localeCompare(String(x.iso)));if(mode==='az')return a.sort((x,y)=>String(x.place||'').localeCompare(String(y.place||''),'pt-BR',{sensitivity:'base'})||String(y.iso).localeCompare(String(x.iso)));if(mode==='za')return a.sort((x,y)=>String(y.place||'').localeCompare(String(x.place||''),'pt-BR',{sensitivity:'base'})||String(y.iso).localeCompare(String(x.iso)));if(mode==='date_asc')return a.sort((x,y)=>String(x.iso).localeCompare(String(y.iso))||nz(x.id)-nz(y.id));return a.sort((x,y)=>String(y.iso).localeCompare(String(x.iso))||nz(y.id)-nz(x.id))}
 function applyBanks(){Object.keys(BK).forEach(k=>{if(!BASE.includes(k))delete BK[k]});(S.banks||[]).forEach(b=>{const h=b.color.slice(1),l=(parseInt(h.slice(0,2),16)*.3+parseInt(h.slice(2,4),16)*.6+parseInt(h.slice(4,6),16)*.1);BK[b.name]=[b.color,l>150?'#1a1a1a':'#fff',b.name.slice(0,3)]})}
 function normalize(o){try{if(!o||typeof o!=='object')return null;
  const ppl=(Array.isArray(o.people)?o.people:[]).filter(p=>p&&typeof p.name=='string'&&p.id!=null).map(p=>({id:String(p.id),name:p.name.slice(0,40)||'PESSOA'}));if(!ppl.length)return null;
@@ -92,7 +95,7 @@ function normalize(o){try{if(!o||typeof o!=='object')return null;
  const years=[...new Set([...(Array.isArray(o.years)?o.years:[]).map(Number),...tx.map(t=>t.year)])].filter(y=>y>=1990&&y<=2200).sort((a,b)=>a-b);if(!years.length)years.push(2026);
  const y=years.includes(+o.y)?+o.y:years[0],m=(+o.m>=0&&+o.m<=11)?Math.floor(+o.m):0;
  return {sal:Math.max(0,nz(o.sal)),y,m,years,people:ppl,fixed,tx,banks,ts:nz(o.ts),syn:o.syn===true}}catch(e){return null}}
-function addTx(S,o,n,t){t=Math.min(Math.max(1,t),60);n=Math.min(Math.max(1,n),t);const gid=uid();for(let i=0;i<=t-n;i++){const iso=addM(o.iso,i),y=+iso.slice(0,4);if(!S.years.includes(y)){S.years.push(y);S.years.sort((a,b)=>a-b)}S.tx.push({...o,id:uid()+i,gid,iso,date:fd(iso),year:y,month:+iso.slice(5,7)-1,installment:t>1?(n+i)+'/'+t:'',status:i?'pendente':o.status})}}
+function addTx(S,o,n,t,mode='total'){t=Math.min(Math.max(1,t),60);n=Math.min(Math.max(1,n),t);const countToCreate=t-n+1;const amounts=calcInstallmentAmounts(o.amount,countToCreate,mode);const gid=uid();for(let i=0;i<countToCreate;i++){const iso=addM(o.iso,i),y=+iso.slice(0,4);if(!S.years.includes(y)){S.years.push(y);S.years.sort((a,b)=>a-b)}S.tx.push({...o,id:uid()+i,gid,amount:amounts[i],iso,date:fd(iso),year:y,month:+iso.slice(5,7)-1,installment:t>1?(n+i)+'/'+t:'',status:i?'pendente':o.status})}}
 function seed(){
  const S={sal:2645.26,y:2026,m:10,years:[2026,2027],banks:[],ts:0,syn:false,people:['MYY','MY AMOOR','MY MOM','WALL','BERRECA','PAUL'].map((n,i)=>({id:'p'+i,name:n})),
  fixed:[['Faculdade SENAC',659.52],['Convênio',300],['Academia',119.9],['Voleizins',53.33]].map((f,i)=>({id:i+1,n:f[0],v:f[1],p:{}})),tx:[]};
@@ -103,7 +106,7 @@ function seed(){
  [['Geladeira',1240.5,'MY MOM','Itaú','2026-11-12',1,6],['Ajuste no pagamento de OUT',239.72,'MYY','Nubank','2026-11-10',1,3],['Fone bluetooth',89.9,'MYY','Mercado Pago','2026-11-02',3,10],['Tênis corrida',149.9,'MY AMOOR','Itaú','2026-11-19',2,5],['Cadeira gamer',166.5,'WALL','Bradesco','2026-11-06',1,12]].forEach(r=>addTx(S,O(r[0],r[1],'credito',r[3],r[2],r[4]),r[5],r[6]));
  S.tx.forEach(t=>{if(t.iso<'2026-11-12')t.status='pago'});return S}
 const LS='pulsepay3';
-let V='ini',FP='',AN=true,AB='Nubank',H={y:'',m:'',t:'todos',b:'',p:'',q:''},ENT=false,S=null;
+let V='ini',FP='',CS='date_desc',AN=true,AB='Nubank',H={y:'',m:'',t:'todos',b:'',p:'',q:'',s:'date_desc'},ENT=false,S=null;
 try{S=normalize(JSON.parse(localStorage.getItem(LS)))}catch(e){}
 if(!S)S=seed();
 applyBanks();
@@ -180,11 +183,13 @@ function render(){
   <div class="g"><div class="c"><h2>O que vai pagar · ${fmt(fx)}</h2>${S.fixed.map(f=>`<div class="row"><input type="checkbox" style="width:20px" ${f.p[k]?'checked':''} onchange="fpay(${f.id})"><input class="f" value="${esc(f.n)}" onchange="fed(${f.id},'n',this.value)"><input style="width:100px" value="${brn(f.v)}" onchange="fed(${f.id},'v',this.value)"><button class="x" onclick="fdel(${f.id})">✕</button></div>`).join('')}
    <div class="row"><input class="f" id="fn" placeholder="Novo compromisso"><input id="fv" style="width:100px" placeholder="0,00"><button class="btn" onclick="fadd()">+</button></div></div>
   <div class="c"><h2>Raio-X do salário</h2>${raio(fx,mine,td,s1,den)}</div></div>`}
- if(V=='cre'){const FL=Lc.filter(t=>!FP||t.personId==FP).sort((a,b)=>b.iso.localeCompare(a.iso));
+ if(V=='cre'){const FL=sortTxList(Lc.filter(t=>!FP||t.personId==FP),CS);
+  const so=(v,l)=>`<option value="${v}" ${CS===v?'selected':''}>${l}</option>`;
   B=`<div class="c"><div class="sc"><button class="chip ${!FP?'on':''}" onclick="FP='';render()">Todos</button>${S.people.map(p=>`<button class="chip ${FP==p.id?'on':''}" onclick="sp('${esc(p.id)}')">${esc(p.name)}</button>`).join('')}<button class="chip" onclick="openPeople()">👥 Gerenciar</button></div>
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><div><span class="mu">Crédito · ${FP?esc(pn(FP)):'Todos'} · ${MN[m]}/${y}</span><div class="big">${fmt(sum(FL))}</div></div><button class="btn p" onclick="share()">📲 Compartilhar resumo</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><div><span class="mu">Crédito · ${FP?esc(pn(FP)):'Todos'} · ${MN[m]}/${y}</span><div class="big">${fmt(sum(FL))}</div></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select style="width:auto;padding:8px 10px" onchange="CS=this.value;render()">${so('date_desc','Data (mais recente)')}${so('val_desc','Maior valor')}${so('val_asc','Menor valor')}${so('az','A → Z')}${so('za','Z → A')}</select><button class="btn p" onclick="share()">📲 Compartilhar resumo</button></div></div>
   ${FL.length?FL.map(row).join(''):'<div class="mu">Nenhum gasto de crédito aqui.</div>'}</div>`}
- if(V=='deb'){const FL=[...Ld].sort((a,b)=>b.iso.localeCompare(a.iso));
+ if(V=='deb'){const FL=sortTxList(Ld,CS);
   B=`<div class="c"><span class="mu">Débito · ${MN[m]}/${y} · já sai direto do saldo</span><div class="big">${fmt(td)}</div><div class="mu">Após fixos e débito: <b style="color:${col(S.sal-fx-td)}">${sob(S.sal-fx-td)}</b></div></div><div class="c">${FL.length?FL.map(row).join(''):'<div class="mu">Nenhum gasto de débito aqui.</div>'}</div>`}
  if(V=='tudo'){const tot=tc+td+fx,bs=Math.max(1,tot,S.sal),w=v=>(Math.max(0,v)/bs*100).toFixed(1)+'%';
   B=`<div class="c"><h2>Panorama de ${MN[m]}/${y}</h2><div class="big">${fmt(tot)}</div><div class="mu">${pct(tot)}% do salário de ${fmt(S.sal)}</div><div class="bar" style="margin:10px 0"><div style="width:${w(tc)};background:${R}"></div><div style="width:${w(td)};background:${Y}"></div><div style="width:${w(fx)};background:#64748b"></div></div>
@@ -201,11 +206,11 @@ function render(){
   <div class="c"><h2>Crédito por pessoa</h2>${S.people.map((p,i)=>{const v=sum(Lc.filter(t=>t.personId==p.id));return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${fmt(v)}</b></div><div class="bar" style="height:10px"><div style="width:${Math.max(0,v)/mx2*100}%;background:${PC[i%PC.length]}"></div></div></div>`}).join('')}</div></div>
   <div class="c"><h2>Crédito <span style="color:${R}">●</span> vs Débito <span style="color:${Y}">●</span> em ${y}</h2><div class="sc"><svg viewBox="0 0 610 185" style="min-width:540px;width:100%">${evs}</svg></div></div>
   <div class="c"><h2>Raio-X do salário</h2>${raio(fx,mine,td,s1,den)}</div>`}
- if(V=='his'){const q=H.q.toLowerCase(),L=S.tx.filter(t=>(H.y===''||t.year==H.y)&&(H.m===''||t.month==H.m)&&(H.t=='todos'||t.paymentType==H.t)&&(!H.b||t.bank==H.b)&&(!H.p||t.personId==H.p)&&(!q||t.place.toLowerCase().includes(q))).sort((a,b)=>b.iso.localeCompare(a.iso));
+ if(V=='his'){const q=H.q.toLowerCase(),baseL=S.tx.filter(t=>(H.y===''||t.year==H.y)&&(H.m===''||t.month==H.m)&&(H.t=='todos'||t.paymentType==H.t)&&(!H.b||t.bank==H.b)&&(!H.p||t.personId==H.p)&&(!q||t.place.toLowerCase().includes(q))),L=sortTxList(baseL,H.s||'date_desc');
   const o=(v,l,c)=>`<option value="${esc(v)}" ${String(c)===String(v)?'selected':''}>${esc(l)}</option>`;
   B=`<div class="c"><div class="fm"><select onchange="H.y=this.value;render()">${o('','Todos os anos',H.y)}${S.years.map(a=>o(a,a,H.y)).join('')}</select><select onchange="H.m=this.value;render()">${o('','Todos os meses',H.m)}${MN.map((n,i)=>o(i,n,H.m)).join('')}</select>
   <select onchange="H.t=this.value;render()">${o('todos','Crédito + Débito',H.t)}${o('credito','Crédito',H.t)}${o('debito','Débito',H.t)}</select><select onchange="H.b=this.value;render()">${o('','Todos os bancos',H.b)}${bl.map(b=>o(b,b,H.b)).join('')}</select>
-  <select onchange="H.p=this.value;render()">${o('','Todas as pessoas',H.p)}${S.people.map(p=>o(p.id,p.name,H.p)).join('')}</select><input placeholder="Buscar local" value="${esc(H.q)}" onchange="H.q=this.value;render()"></div></div>
+  <select onchange="H.p=this.value;render()">${o('','Todas as pessoas',H.p)}${S.people.map(p=>o(p.id,p.name,H.p)).join('')}</select><select onchange="H.s=this.value;render()">${o('date_desc','Data (mais recente)',H.s)}${o('val_desc','Maior valor',H.s)}${o('val_asc','Menor valor',H.s)}${o('az','A → Z',H.s)}${o('za','Z → A',H.s)}</select><input placeholder="Buscar local" value="${esc(H.q)}" onchange="H.q=this.value;render()"></div></div>
   <div class="c"><span class="mu">${L.length} lançamentos</span><div class="big">${fmt(sum(L))}</div>${L.slice(0,200).map(row).join('')||'<div class="mu">Nada encontrado.</div>'}</div>`}
  A.innerHTML=decor()+`<div class="w ${AN?'an v':''}">${hdr}${B}</div>`;AN=false;setSY(SY)}
 function enter(){ENT=true;try{sessionStorage.setItem('pp','1')}catch(e){}AN=true;render()}
@@ -213,7 +218,7 @@ function vw(v){V=v;AN=true;render();window.scrollTo(0,0)}
 function gy(y){S.y=y;AN=true;save();render()}
 function gm(i){S.m=i;AN=true;save();render()}
 function ay(){const y=Math.min(2200,Math.max(...S.years)+1);if(!S.years.includes(y))S.years.push(y);S.y=y;AN=true;save();render()}
-function hb(i){const b=BL()[i];if(!b)return;H={y:S.y,m:S.m,t:'todos',b,p:'',q:''};vw('his')}
+function hb(i){const b=BL()[i];if(!b)return;H={y:S.y,m:S.m,t:'todos',b,p:'',q:'',s:'date_desc'};vw('his')}
 function sp(id){FP=id;render()}
 function fpay(id){const f=S.fixed.find(x=>x.id==id),k=mk(S.y,S.m);if(!f)return;f.p[k]=!f.p[k];save();render()}
 function fed(id,k,v){const f=S.fixed.find(x=>x.id==id);if(!f)return;if(k=='v')f.v=Math.max(0,num(v));else f.n=String(v).slice(0,60);save();render()}
@@ -226,6 +231,7 @@ function closeM(){$('md').classList.remove('on')}
 function bkHTML(){const l=BL();return l.map((b,i)=>`<div class="pl ${b==AB?'on':''}" onclick="sb(${i})">${em(b,26)}<span>${esc(b)}</span></div>`).join('')}
 function sb(i){const b=BL()[i];if(b){AB=b;$('bks').innerHTML=bkHTML()}}
 function abk(){const n=cleanName($('bn').value);if(!n)return;if(!BK[n]){S.banks.push({name:n,color:$('bc').value});applyBanks();save();render()}AB=n;$('bn').value='';$('bks').innerHTML=bkHTML()}
+function updateInstPreview(){const prev=$('iprev');if(!prev)return;const ty=$('ty')?$('ty').value:'credito';const rawAm=$('am')?$('am').value:'';const rawPr=$('pr')?$('pr').value:'';const mode=$('pmode')?$('pmode').value:'total';const a=num(rawAm);const pi=parseInst(rawPr);const countToCreate=ty=='credito'?(pi.t-pi.n+1):1;if(ty!='credito'||!pi.hasInstallment||!(a>0)){prev.textContent=ty=='credito'?'Ex.: digite 5 ou 1/5 em Parcela para dividir mês a mês':'';return}const arr=calcInstallmentAmounts(a,countToCreate,mode);const first=arr[0]||0;const totAll=arr.reduce((s,v)=>s+v,0);prev.textContent=mode==='per'?`${countToCreate}x de ${fmt(first)} por mês (total: ${fmt(totAll)})`:`Total ${fmt(totAll)} → ${countToCreate}x de ${fmt(first)} (última: ${fmt(arr[arr.length-1]||0)})`}
 function openAdd(){const hoje=todayISO(),n=new Date(),dayRef=n.getDate();if(!BK[AB])AB='Nubank';
  const cobYears=[...new Set([...S.years,S.y,n.getFullYear(),n.getFullYear()+1])].filter(y=>y>=1990&&y<=2200).sort((a,b)=>a-b);
  openM(`<h2>Novo lançamento</h2><div class="fm">
@@ -233,20 +239,22 @@ function openAdd(){const hoje=todayISO(),n=new Date(),dayRef=n.getDate();if(!BK[
  <div><span class="fl">Mês de cobrança</span><select id="cm">${MN.map((mn,i)=>`<option value="${i}" ${i==S.m?'selected':''}>${mn}</option>`).join('')}</select></div>
  <div><span class="fl">Ano de cobrança</span><select id="cy">${cobYears.map(yr=>`<option value="${yr}" ${yr==S.y?'selected':''}>${yr}</option>`).join('')}</select></div>
  <div><span class="fl">Onde gastou</span><input id="pl" placeholder="Onde gastou" maxlength="80"></div>
- <div><span class="fl">Valor</span><input id="am" placeholder="Valor (ex: 1.240,50)" inputmode="decimal"></div>
- <div><span class="fl">Tipo</span><select id="ty" onchange="$('prw').style.display=this.value=='credito'?'':'none'"><option value="credito" ${V!='deb'?'selected':''}>Crédito</option><option value="debito" ${V=='deb'?'selected':''}>Débito</option></select></div>
+ <div><span class="fl">Valor</span><input id="am" placeholder="Valor (ex: 30,85 ou 29,56)" inputmode="decimal" oninput="updateInstPreview()"></div>
+ <div><span class="fl">Tipo</span><select id="ty" onchange="$('prw').style.display=this.value=='credito'?'':'none';updateInstPreview()"><option value="credito" ${V!='deb'?'selected':''}>Crédito</option><option value="debito" ${V=='deb'?'selected':''}>Débito</option></select></div>
  <div><span class="fl">Pessoa</span><select id="pe">${S.people.map(p=>`<option value="${esc(p.id)}" ${p.id==(FP||me().id)?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
- <div id="prw" style="${V=='deb'?'display:none':''}"><span class="fl">Parcela</span><input id="pr" placeholder="Parcela ex: 1/12"></div>
+ <div id="prw" style="${V=='deb'?'display:none':''}"><span class="fl">Parcelas (ex: 5 ou 1/5)</span><input id="pr" placeholder="Ex: 5 ou 1/5" oninput="updateInstPreview()"></div>
+ <div id="pmw" style="${V=='deb'?'display:none':''}"><span class="fl">Valor informado é</span><select id="pmode" onchange="updateInstPreview()"><option value="total">Valor total (divide nas parcelas)</option><option value="per">Valor de cada parcela</option></select></div>
  <div><span class="fl">Status</span><select id="st"><option value="pendente">Pendente</option><option value="pago">Pago</option></select></div>
  <div><span class="fl">Observação</span><input id="nt" placeholder="Observação" maxlength="120"></div></div>
+ <div class="mu" id="iprev" style="margin-top:8px;color:var(--y)"></div>
  <input type="hidden" id="dr" value="${dayRef}">
- <div class="sc" style="margin-top:12px" id="bks">${bkHTML()}</div><div class="row"><input id="bn" placeholder="+ outro banco" maxlength="24"><input id="bc" type="color" value="#14b8a6" style="width:54px;padding:2px"><button class="btn" onclick="abk()">+</button></div>
- <div class="mu" id="am_e" style="color:#ef4444"></div><button class="btn p" style="width:100%;padding:12px" onclick="addNew()">Salvar</button><button class="btn" style="width:100%;margin-top:8px" onclick="closeM()">Cancelar</button>`)}
+ <div class="sc" style="margin-top:10px" id="bks">${bkHTML()}</div><div class="row"><input id="bn" placeholder="+ outro banco" maxlength="24"><input id="bc" type="color" value="#14b8a6" style="width:54px;padding:2px"><button class="btn" onclick="abk()">+</button></div>
+ <div class="mu" id="am_e" style="color:#ef4444"></div><button class="btn p" style="width:100%;padding:12px" onclick="addNew()">Salvar</button><button class="btn" style="width:100%;margin-top:8px" onclick="closeM()">Cancelar</button>`);updateInstPreview()}
 function addNew(){const createdIso=pd($('dt').value),pl=$('pl').value.trim(),a=num($('am').value),ty=$('ty').value,er=$('am_e');
  if(!createdIso){er.textContent='Data do lançamento inválida. Use DD/MM/AAAA.';return}if(!pl){er.textContent='Informe onde gastou.';return}if(!(a>0)){er.textContent='Informe um valor maior que zero.';return}
  const cy=+$('cy').value,cm=+$('cm').value,refD=+createdIso.slice(8)||+$('dr').value||1,iso=ymISO(cy,cm,refD);
- const r=ty=='credito'&&/^(\d+)\s*\/\s*(\d+)$/.exec($('pr').value.trim()),t=r?Math.min(60,Math.max(1,+r[2])):1,n=r?Math.min(t,Math.max(1,+r[1])):1;
- addTx(S,{place:pl.slice(0,80),amount:a,paymentType:ty,bank:AB,personId:$('pe').value,iso,createdIso,status:$('st').value=='pago'?'pago':'pendente',notes:$('nt').value.trim().slice(0,120)},n,t);
+ const pi=ty=='credito'?parseInst($('pr').value):{n:1,t:1,hasInstallment:false},mode=$('pmode')?$('pmode').value:'total';
+ addTx(S,{place:pl.slice(0,80),amount:a,paymentType:ty,bank:AB,personId:$('pe').value,iso,createdIso,status:$('st').value=='pago'?'pago':'pendente',notes:$('nt').value.trim().slice(0,120)},pi.n,pi.t,mode);
  S.y=+iso.slice(0,4);S.m=+iso.slice(5,7)-1;V=ty=='credito'?'cre':'deb';AN=true;save();closeM();render()}
 function openPeople(){openM(`<h2>Pessoas</h2>${S.people.map(p=>`<div class="row"><input value="${esc(p.name)}" maxlength="40" onchange="rn('${esc(p.id)}',this.value)"><button class="x" onclick="dp('${esc(p.id)}')">✕</button></div>`).join('')}<div class="row"><input id="np" placeholder="Nova pessoa" maxlength="40"><button class="btn" onclick="ap()">+</button></div><div class="mu" style="margin:8px 0">A primeira pessoa é "eu" nos cálculos do saldo. Sempre fica pelo menos uma.</div><button class="btn" style="width:100%" onclick="closeM()">Fechar</button>`)}
 function rn(id,v){v=v.trim().slice(0,40);const p=S.people.find(p=>p.id==id);if(p&&v){p.name=v.toUpperCase();save();render()}openPeople()}
@@ -267,7 +275,7 @@ function expJson(){const n=new Date(),fn=`pulsepay-${n.getFullYear()}-${pad(n.ge
 function impFile(el){const f=el.files&&el.files[0];if(!f)return;if(f.size>5e6){$('im').textContent='Arquivo grande demais.';return}const r=new FileReader();r.onload=()=>impText(String(r.result||''));r.onerror=()=>{$('im').textContent='Não consegui ler o arquivo.'};r.readAsText(f)}
 function impText(t){let n=null;try{n=normalize(JSON.parse(t))}catch(e){}
  if(!n){$('im').textContent='JSON inválido: nada foi alterado.';return}
- n.syn=true;S=n;applyBanks();FP='';H={y:'',m:'',t:'todos',b:'',p:'',q:''};AN=true;save();closeM();render()}
+ n.syn=true;S=n;applyBanks();FP='';H={y:'',m:'',t:'todos',b:'',p:'',q:'',s:'date_desc'};AN=true;save();closeM();render()}
 addEventListener('online',()=>{if(!READY)initCloud();else if(DIRTY)flush();else setSY('ok')});addEventListener('offline',()=>setSY('offline'));
 addEventListener('pagehide',()=>{if(READY&&DIRTY){try{sbSave(true).catch(()=>{})}catch(e){}}});
 render();initCloud();
