@@ -958,7 +958,7 @@
     // =========================================================================
     // CONFIGURAÇÃO SUPABASE & CHAVES LOCAIS
     // =========================================================================
-    const SUPABASE_URL = 'https://klyqsmxlymepbexuiznd.supabase.co';
+    const SUPABASE_URL = 'https://burzhyfdxbvzoswvipty.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_86Ro7a8lDsqCYcUrof0yQA_YGTrVoSv';
     const LOCAL_KEY = 'pulsepay_state_v1';
     const PASS_KEY = 'pulsepay_custom_pass_v1';
@@ -1057,7 +1057,7 @@
         case 'val_desc': return copy.sort((a, b) => b.amount - a.amount);
         case 'val_asc': return copy.sort((a, b) => a.amount - b.amount);
         case 'az': return copy.sort((a, b) => a.place.localeCompare(b.place, 'pt-BR'));
-        case 'za': return copy.sort((a, b) => b.place.localeCompare(a.place, 'pt-BR'));
+        case 'za': return copy.sort((a, b) => a.place.localeCompare(b.place, 'pt-BR'));
         default: return copy.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || b.id - a.id);
       }
     }
@@ -1219,7 +1219,6 @@
           if (cached) state = normalizeState(JSON.parse(cached));
         } catch (e) {}
         updatePassHint();
-        // Busca a senha atualizada na nuvem antes mesmo do login
         await fetchCloudState();
       }
     }
@@ -1237,7 +1236,6 @@
       const err = document.getElementById('loginError');
       const btn = document.getElementById('loginSubmitBtn');
 
-      // Se a nuvem ainda não tinha respondido ao abrir a tela, consulta agora antes de validar
       if (!cloudDataLoaded && getSupabaseClient()) {
         btn.disabled = true;
         btn.textContent = 'Verificando...';
@@ -1262,7 +1260,6 @@
       inp.type = inp.type === 'password' ? 'text' : 'password';
     });
 
-    // Barra lateral recolhível
     function applySidebarState(collapsed) {
       const shell = document.getElementById('appShell');
       const btn = document.getElementById('sidebarToggleBtn');
