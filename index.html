@@ -719,10 +719,10 @@
             </div>
           </label>
           <p id="loginError" class="hidden text-loss" style="margin:0;font-size:13px;font-weight:600" role="alert"></p>
-          <button type="submit" class="btn btn-gold">Desbloquear painel →</button>
+          <button type="submit" id="loginSubmitBtn" class="btn btn-gold">Desbloquear painel →</button>
         </form>
         <p id="defaultPassHint" style="margin:16px 0 0;border-radius:10px;border:1px solid var(--line);background:#101017;padding:10px 12px;font-size:13px;color:var(--muted)">
-          Senha inicial: <strong class="text-gold">1234</strong>. Você pode alterá-la em <strong style="color:var(--ink)">Configurar senha</strong> após entrar.
+          Senha inicial: <strong class="text-gold">1234</strong>. Ao alterar em <strong style="color:var(--ink)">Configurar senha</strong>, ela fica salva na nuvem para todos os seus dispositivos.
         </p>
       </section>
     </main>
@@ -922,6 +922,9 @@
       <h3 style="margin:0;font-size:20px;font-weight:800">Configurar senha de acesso</h3>
       <button type="button" class="icon-btn" onclick="closeModal('passwordModal')">✕</button>
     </div>
+    <p style="font-size:13px;color:var(--muted);margin:0 0 14px">
+      A senha fica sincronizada na nuvem com o seu painel — ao trocar aqui, ela passa a valer em todos os navegadores e dispositivos.
+    </p>
     <form id="passwordForm" class="form-grid">
       <label class="field-label">Nova senha
         <input type="password" id="newPasswordInput" class="field" minlength="4" placeholder="Mínimo 4 caracteres" required />
@@ -953,7 +956,7 @@
 
   <script>
     // =========================================================================
-    // CONFIGURAÇÃO SUPABASE & CHAVES LOCAIS (MANTÉM OS MESMOS DADOS DO PROJETO)
+    // CONFIGURAÇÃO SUPABASE & CHAVES LOCAIS
     // =========================================================================
     const SUPABASE_URL = 'https://klyqsmxlymepbexuiznd.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_86Ro7a8lDsqCYcUrof0yQA_YGTrVoSv';
@@ -990,6 +993,7 @@
       m: nowDate.getMonth(),
       years: [2026, 2027],
       sal: 0,
+      accessPass: '',
       people: [{ id: 'eu', name: 'Eu' }],
       banks: [
         { name: 'Nubank', color: '#820ad1' },
@@ -1008,6 +1012,14 @@
     let histFilter = { y: '', m: '', t: 'todos', b: '', p: '', q: '', s: 'date_desc' };
     let sbClient = null;
     let syncStatus = 'local';
+    let cloudDataLoaded = false;
+
+    function getSupabaseClient() {
+      if (!sbClient && window.supabase && SUPABASE_URL && SUPABASE_KEY) {
+        sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+      return sbClient;
+    }
 
     // Utilitários
     const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -1056,11 +1068,16 @@
       const y = years.includes(Number(raw.y)) ? Number(raw.y) : years[0];
       const m = Number.isInteger(Number(raw.m)) && raw.m >= 0 && raw.m <= 11 ? Number(raw.m) : nowDate.getMonth();
       const people = Array.isArray(raw.people) && raw.people.length ? raw.people : [{ id: 'eu', name: 'Eu' }];
+      const accessPass = typeof raw.accessPass === 'string' && raw.accessPass.length >= 4
+        ? raw.accessPass
+        : (state.accessPass || localStorage.getItem(PASS_KEY) || '');
+
       return {
         y,
         m,
         years,
         sal: Number(raw.sal || 0),
+        accessPass,
         people,
         banks: Array.isArray(raw.banks) && raw.banks.length ? raw.banks : state.banks,
         fixed: Array.isArray(raw.fixed) ? raw.fixed.map(f => ({ id: f.id || uid(), n: f.n || 'Fixo', v: Number(f.v || 0), p: f.p || {} })) : [],
@@ -1084,7 +1101,7 @@
     }
 
     // =========================================================================
-    // SINCRONIZAÇÃO SUPABASE + LOCALSTORAGE
+    // SINCRONIZAÇÃO SUPABASE + LOCALSTORAGE (INCLUINDO SENHA GLOBAL)
     // =========================================================================
     function updateSyncUI(status, text) {
       syncStatus = status;
@@ -1096,6 +1113,30 @@
       if (footer) footer.textContent = text;
     }
 
+    async function fetchCloudState() {
+      const client = getSupabaseClient();
+      if (!client) return false;
+      try {
+        const { data, error } = await client
+          .from('pulsepay_state')
+          .select('data')
+          .eq('id', 'principal')
+          .maybeSingle();
+
+        if (!error && data && data.data) {
+          state = normalizeState(data.data);
+          if (state.accessPass) {
+            localStorage.setItem(PASS_KEY, state.accessPass);
+          }
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+          cloudDataLoaded = true;
+          updatePassHint();
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
     async function initStorage() {
       try {
         const cached = localStorage.getItem(LOCAL_KEY);
@@ -1104,31 +1145,35 @@
 
       render();
 
-      if (window.supabase && SUPABASE_URL && SUPABASE_KEY) {
-        try {
-          updateSyncUI('conectando', 'Conectando à nuvem...');
-          sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-          const { data, error } = await sbClient
-            .from('pulsepay_state')
-            .select('data')
-            .eq('id', 'principal')
-            .maybeSingle();
-
-          if (!error && data && data.data) {
-            state = normalizeState(data.data);
-            localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
-            updateSyncUI('ok', 'Sincronizado na nuvem');
-            render();
-          } else if (error) {
-            updateSyncUI('erro', 'Nuvem indisponível (local)');
-          } else {
-            updateSyncUI('ok', 'Sincronizado na nuvem');
-          }
-        } catch (err) {
-          updateSyncUI('erro', 'Offline · cópia local');
+      const client = getSupabaseClient();
+      if (client) {
+        updateSyncUI('conectando', 'Conectando à nuvem...');
+        const ok = await fetchCloudState();
+        if (ok) {
+          updateSyncUI('ok', 'Sincronizado na nuvem');
+          render();
+        } else {
+          updateSyncUI('erro', 'Nuvem indisponível (local)');
         }
       } else {
         updateSyncUI('local', 'Modo local');
+      }
+    }
+
+    async function pushStateToCloudNow() {
+      const client = getSupabaseClient();
+      if (!client) return false;
+      updateSyncUI('pend', 'Salvando na nuvem...');
+      try {
+        const { error } = await client
+          .from('pulsepay_state')
+          .upsert({ id: 'principal', data: state, updated_at: new Date().toISOString() });
+        if (error) throw error;
+        updateSyncUI('ok', 'Sincronizado na nuvem');
+        return true;
+      } catch (e) {
+        updateSyncUI('erro', 'Erro ao salvar na nuvem');
+        return false;
       }
     }
 
@@ -1138,37 +1183,45 @@
       try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
       render();
 
-      if (sbClient) {
+      if (getSupabaseClient()) {
         updateSyncUI('pend', 'Salvando na nuvem...');
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(async () => {
-          try {
-            const { error } = await sbClient
-              .from('pulsepay_state')
-              .upsert({ id: 'principal', data: state, updated_at: new Date().toISOString() });
-            if (error) throw error;
-            updateSyncUI('ok', 'Sincronizado na nuvem');
-          } catch (e) {
-            updateSyncUI('erro', 'Erro ao salvar na nuvem');
-          }
+        saveTimer = setTimeout(() => {
+          pushStateToCloudNow();
         }, 450);
       }
     }
 
     // =========================================================================
-    // BLOQUEIO POR SENHA & BARRA LATERAL RECOLHÍVEL
+    // BLOQUEIO POR SENHA GLOBAL (NUVEM + CACHE LOCAL) & BARRA LATERAL
     // =========================================================================
     function getSavedPassword() {
-      return localStorage.getItem(PASS_KEY) || DEFAULT_PASS;
+      return state.accessPass || localStorage.getItem(PASS_KEY) || DEFAULT_PASS;
     }
 
-    function checkUnlocked() {
+    function updatePassHint() {
+      const hint = document.getElementById('defaultPassHint');
+      if (!hint) return;
+      const hasCustom = Boolean(state.accessPass || localStorage.getItem(PASS_KEY));
+      hint.classList.toggle('hidden', hasCustom);
+    }
+
+    async function checkUnlocked() {
       const unlocked = sessionStorage.getItem(SESSION_KEY) === '1';
       document.getElementById('landingView').classList.toggle('hidden', unlocked);
       document.getElementById('appShell').classList.toggle('hidden', !unlocked);
-      const hint = document.getElementById('defaultPassHint');
-      if (hint) hint.classList.toggle('hidden', !!localStorage.getItem(PASS_KEY));
-      if (unlocked) initStorage();
+
+      if (unlocked) {
+        initStorage();
+      } else {
+        try {
+          const cached = localStorage.getItem(LOCAL_KEY);
+          if (cached) state = normalizeState(JSON.parse(cached));
+        } catch (e) {}
+        updatePassHint();
+        // Busca a senha atualizada na nuvem antes mesmo do login
+        await fetchCloudState();
+      }
     }
 
     function lockApp() {
@@ -1178,10 +1231,21 @@
       checkUnlocked();
     }
 
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const input = document.getElementById('loginPassInput');
       const err = document.getElementById('loginError');
+      const btn = document.getElementById('loginSubmitBtn');
+
+      // Se a nuvem ainda não tinha respondido ao abrir a tela, consulta agora antes de validar
+      if (!cloudDataLoaded && getSupabaseClient()) {
+        btn.disabled = true;
+        btn.textContent = 'Verificando...';
+        await fetchCloudState();
+        btn.disabled = false;
+        btn.textContent = 'Desbloquear painel →';
+      }
+
       if (input.value === getSavedPassword()) {
         sessionStorage.setItem(SESSION_KEY, '1');
         err.classList.add('hidden');
@@ -1254,7 +1318,6 @@
     }
 
     function render() {
-      // Nav lateral
       const nav = document.getElementById('sidebarNav');
       nav.innerHTML = TABS.map(([id, title, ico]) => `
         <button type="button" class="nav-item ${currentView === id ? 'nav-active' : ''}" onclick="setView('${id}')">
@@ -1273,7 +1336,6 @@
       const periodBar = document.getElementById('periodBar');
       periodBar.classList.toggle('hidden', currentView === 'his');
 
-      // Anos e meses
       const yearly = state.tx.filter(t => t.year === state.y);
       document.getElementById('yearsChips').innerHTML = state.years.map(yr => `
         <button type="button" class="chip" aria-pressed="${yr === state.y}" onclick="setPeriod(${yr}, ${state.m})">${yr}</button>
@@ -1293,7 +1355,6 @@
         `;
       }).join('');
 
-      // Cálculos do mês ativo
       const monthly = yearly.filter(t => t.month === state.m);
       const credit = monthly.filter(t => t.paymentType === 'credito');
       const debit = monthly.filter(t => t.paymentType === 'debito');
@@ -1978,8 +2039,8 @@
       reader.readAsText(file);
     }
 
-    // Configurar senha
-    document.getElementById('passwordForm').addEventListener('submit', (e) => {
+    // Configurar senha (salva na nuvem + navegador local imediatamente)
+    document.getElementById('passwordForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const p1 = document.getElementById('newPasswordInput').value;
       const p2 = document.getElementById('confirmPasswordInput').value;
@@ -1990,11 +2051,17 @@
         return;
       }
       localStorage.setItem(PASS_KEY, p1);
+      state = normalizeState({ ...state, accessPass: p1 });
+      try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (ex) {}
+      updatePassHint();
+
       err.classList.add('hidden');
       document.getElementById('newPasswordInput').value = '';
       document.getElementById('confirmPasswordInput').value = '';
       closeModal('passwordModal');
-      showToast('Senha atualizada!');
+
+      const savedCloud = await pushStateToCloudNow();
+      showToast(savedCloud ? 'Senha atualizada na nuvem!' : 'Senha salva neste navegador!');
     });
 
     // Compartilhar resumo
