@@ -446,19 +446,70 @@
     .period-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .months-grid {
       display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 6px;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
       border-top: 1px solid var(--line);
       padding-top: 12px;
     }
-    @media (max-width: 1100px) { .months-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-    @media (max-width: 520px) { .months-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    .month-chip {
+    @media (max-width: 1240px) { .months-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 780px) { .months-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .months-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    .month-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #191821;
+      padding: 9px 10px;
+      transition: .16s ease;
+    }
+    .month-card:hover { border-color: #71697e; background: #22202b; }
+    .month-card.selected {
+      border-color: #934057;
+      background: #391a29;
+    }
+    .month-card-select {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 0;
+      text-align: left;
+    }
+    .month-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      gap: 4px;
+    }
+    .month-card-sub {
+      display: flex;
       flex-direction: column;
       gap: 1px;
-      padding: 6px 4px;
-      min-height: 48px;
+      width: 100%;
+      font-size: 11px;
+      line-height: 1.3;
+      color: var(--muted);
     }
+    .month-status-btn {
+      width: 100%;
+      min-height: 26px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #121118;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      transition: .16s ease;
+    }
+    .month-status-btn:hover { background: #262432; border-color: #676278; }
 
     /* Métricas e Acesso Rápido */
     .metrics-grid {
@@ -519,7 +570,7 @@
     /* Lista de lançamentos */
     .tx-row {
       display: grid;
-      grid-template-columns: 36px minmax(0, 1fr) auto auto 40px;
+      grid-template-columns: 36px minmax(0, 1fr) auto 40px;
       align-items: center;
       gap: 12px;
       padding: 11px 0;
@@ -527,9 +578,7 @@
     }
     .tx-row:last-child { border-bottom: none; }
     @media (max-width: 640px) {
-      .tx-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; }
-      .tx-status { grid-column: 2; justify-self: start; }
-      .tx-del { justify-self: end; }
+      .tx-row { grid-template-columns: 36px minmax(0, 1fr) auto 36px; gap: 8px; }
     }
     .bank-badge {
       width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
@@ -788,7 +837,10 @@
           <h1 class="page-title"><span id="headerTitle">Visão geral</span><span style="color:#ff4167">.</span></h1>
           <p id="headerSub" class="page-sub">Acompanhe suas finanças.</p>
         </div>
-        <button type="button" class="btn btn-gold" onclick="openNewTxModal()">+ Novo lançamento</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" class="btn" onclick="openAllMonthsShareModal()">Compartilhar resumo geral ↗</button>
+          <button type="button" class="btn btn-gold" onclick="openNewTxModal()">+ Novo lançamento</button>
+        </div>
       </header>
 
       <!-- Barra de Ano e Mês -->
@@ -869,17 +921,9 @@
           <select id="txBank" class="field"></select>
         </label>
       </div>
-      <div class="form-2col">
-        <label class="field-label">Status
-          <select id="txStatus" class="field">
-            <option value="pendente">Pendente</option>
-            <option value="pago">Pago</option>
-          </select>
-        </label>
-        <label class="field-label">Observação (opcional)
-          <input type="text" id="txNotes" class="field" placeholder="Detalhes extras" maxlength="100" />
-        </label>
-      </div>
+      <label class="field-label">Observação (opcional)
+        <input type="text" id="txNotes" class="field" placeholder="Detalhes extras" maxlength="100" />
+      </label>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
         <button type="button" class="btn" onclick="closeModal('newTxModal')">Cancelar</button>
         <button type="submit" class="btn btn-gold">Salvar lançamento</button>
@@ -943,10 +987,10 @@
   <!-- MODAL: COMPARTILHAR RESUMO -->
   <dialog id="shareModal" class="modal">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-      <h3 style="margin:0;font-size:20px;font-weight:800">Resumo para compartilhar</h3>
+      <h3 id="shareModalTitle" style="margin:0;font-size:20px;font-weight:800">Resumo para compartilhar</h3>
       <button type="button" class="icon-btn" onclick="closeModal('shareModal')">✕</button>
     </div>
-    <textarea id="shareText" class="field" rows="9" readonly style="resize:vertical"></textarea>
+    <textarea id="shareText" class="field" rows="12" readonly style="resize:vertical;line-height:1.45"></textarea>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
       <button type="button" class="btn btn-gold" onclick="copyShareText()">Copiar texto</button>
     </div>
@@ -994,6 +1038,7 @@
       years: [2026, 2027],
       sal: 0,
       accessPass: '',
+      monthStatus: {},
       people: [{ id: 'eu', name: 'Eu' }],
       banks: [
         { name: 'Nubank', color: '#820ad1' },
@@ -1057,7 +1102,7 @@
         case 'val_desc': return copy.sort((a, b) => b.amount - a.amount);
         case 'val_asc': return copy.sort((a, b) => a.amount - b.amount);
         case 'az': return copy.sort((a, b) => a.place.localeCompare(b.place, 'pt-BR'));
-        case 'za': return copy.sort((a, b) => a.place.localeCompare(b.place, 'pt-BR'));
+        case 'za': return copy.sort((a, b) => b.place.localeCompare(a.place, 'pt-BR'));
         default: return copy.sort((a, b) => (b.iso || '').localeCompare(a.iso || '') || b.id - a.id);
       }
     }
@@ -1071,6 +1116,9 @@
       const accessPass = typeof raw.accessPass === 'string' && raw.accessPass.length >= 4
         ? raw.accessPass
         : (state.accessPass || localStorage.getItem(PASS_KEY) || '');
+      const monthStatus = raw.monthStatus && typeof raw.monthStatus === 'object' && !Array.isArray(raw.monthStatus)
+        ? raw.monthStatus
+        : {};
 
       return {
         y,
@@ -1078,6 +1126,7 @@
         years,
         sal: Number(raw.sal || 0),
         accessPass,
+        monthStatus,
         people,
         banks: Array.isArray(raw.banks) && raw.banks.length ? raw.banks : state.banks,
         fixed: Array.isArray(raw.fixed) ? raw.fixed.map(f => ({ id: f.id || uid(), n: f.n || 'Fixo', v: Number(f.v || 0), p: f.p || {} })) : [],
@@ -1299,6 +1348,17 @@
       commitState(s => ({ ...s, y, m }));
     }
 
+    function toggleMonthStatus(y, m) {
+      const key = mk(y, m);
+      commitState(s => ({
+        ...s,
+        monthStatus: {
+          ...s.monthStatus,
+          [key]: s.monthStatus?.[key] === 'pago' ? 'pendente' : 'pago'
+        }
+      }));
+    }
+
     function addYear() {
       const nextY = Math.max(...state.years) + 1;
       commitState(s => ({
@@ -1342,13 +1402,28 @@
       document.getElementById('todayMonthBtn').classList.toggle('hidden', state.y === now.getFullYear() && state.m === now.getMonth());
 
       document.getElementById('monthsGrid').innerHTML = MN.map((label, idx) => {
-        const mTotal = sum(yearly.filter(t => t.month === idx));
-        const compact = mTotal ? mTotal.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }) : '—';
+        const mList = yearly.filter(t => t.month === idx);
+        const mCre = sum(mList.filter(t => t.paymentType === 'credito'));
+        const mDeb = sum(mList.filter(t => t.paymentType === 'debito'));
+        const mTotal = mCre + mDeb;
+        const mKey = mk(state.y, idx);
+        const isPaid = state.monthStatus?.[mKey] === 'pago';
         return `
-          <button type="button" class="chip month-chip" aria-pressed="${idx === state.m}" onclick="setPeriod(${state.y}, ${idx})">
-            <span style="font-weight:800">${label}</span>
-            <span style="font-size:11px;color:var(--muted)">${compact}</span>
-          </button>
+          <div class="month-card ${idx === state.m ? 'selected' : ''}">
+            <button type="button" class="month-card-select" onclick="setPeriod(${state.y}, ${idx})">
+              <div class="month-card-top">
+                <span style="font-weight:800;font-size:13px">${label.toUpperCase()}</span>
+                <strong class="tabular-nums" style="font-size:12px">${fmt(mTotal)}</strong>
+              </div>
+              <div class="month-card-sub tabular-nums">
+                <span>${fmt(mCre)} - crédito</span>
+                <span>${fmt(mDeb)} - débito</span>
+              </div>
+            </button>
+            <button type="button" class="month-status-btn ${isPaid ? 'text-gain' : 'text-gold'}" onclick="toggleMonthStatus(${state.y}, ${idx})">
+              ${isPaid ? 'Pago' : 'Pendente'}
+            </button>
+          </div>
         `;
       }).join('');
 
@@ -1458,7 +1533,10 @@
                   <h2 class="sec-title">💳 Cartão de crédito</h2>
                   <p class="sec-sub">${validPerson ? escapeHtml(state.people.find(p=>p.id===validPerson)?.name) : 'Todas as pessoas'} · ${MN[state.m]}/${state.y} · ${list.length} lançamentos</p>
                 </div>
-                <button type="button" class="btn" onclick="openShareModal()">Compartilhar resumo ↗</button>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  <button type="button" class="btn" onclick="openShareModal('credito')">Compartilhar resumo ↗</button>
+                  <button type="button" class="btn" onclick="openAllMonthsShareModal()">Resumo de todos os meses ↗</button>
+                </div>
               </div>
               <p class="tabular-nums ${amountTone(total)}" style="margin:0 0 16px;font-size:32px;font-weight:800">${fmt(total)}</p>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
@@ -1486,6 +1564,10 @@
                 <h2 class="sec-title">👛 Gastos em débito</h2>
                 <p class="sec-sub">Após fixos e débito: <strong class="${balanceTone(afterDeb)}">${afterDeb < 0 ? 'Faltam ' + fmt(Math.abs(afterDeb)) : 'Sobram ' + fmt(afterDeb)}</strong> · ${MN[state.m]}/${state.y}</p>
               </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn" onclick="openShareModal('debito')">Compartilhar resumo ↗</button>
+                <button type="button" class="btn" onclick="openAllMonthsShareModal()">Resumo de todos os meses ↗</button>
+              </div>
             </div>
             <p class="tabular-nums ${amountTone(td)}" style="margin:0 0 16px;font-size:32px;font-weight:800">${fmt(td)}</p>
             ${renderTxList(sortTx(debit, 'date_desc'))}
@@ -1493,9 +1575,14 @@
         `;
       } else if (currentView === 'tudo') {
         container.innerHTML = `
-          <div class="two-col-eq">
-            ${renderSalaryPanel(fixedTotal, tc, td, fullBalance, 'Panorama completo de gastos')}
-            ${renderFixedPanel(fixedTotal)}
+          <div style="display:grid;gap:16px">
+            <div style="display:flex;justify-content:flex-end">
+              <button type="button" class="btn" onclick="openAllMonthsShareModal()">Compartilhar resumo de todos os meses ↗</button>
+            </div>
+            <div class="two-col-eq">
+              ${renderSalaryPanel(fixedTotal, tc, td, fullBalance, 'Panorama completo de gastos')}
+              ${renderFixedPanel(fixedTotal)}
+            </div>
           </div>
         `;
       } else if (currentView === 'gra') {
@@ -1824,9 +1911,6 @@
               </div>
             </div>
             <div class="tabular-nums ${amountTone(t.amount)}" style="text-align:right;font-size:14px;font-weight:800">${fmt(t.amount)}</div>
-            <button type="button" class="chip tx-status ${t.status === 'pago' ? 'text-gain' : 'text-gold'}" onclick="toggleTxStatus(${t.id})">
-              ${t.status === 'pago' ? 'Pago' : 'Pendente'}
-            </button>
             <button type="button" class="icon-btn tx-del text-muted" title="Excluir" onclick="deleteTx(${t.id})">🗑️</button>
           </div>
         `;
@@ -1888,7 +1972,6 @@
       const mode = document.getElementById('txInstallmentMode').value;
       const personId = document.getElementById('txPerson').value;
       const bank = document.getElementById('txBank').value;
-      const status = document.getElementById('txStatus').value;
       const notes = document.getElementById('txNotes').value.trim();
 
       if (!place || rawVal === 0) return;
@@ -1919,7 +2002,7 @@
           iso: `${yr}-${String(mo + 1).padStart(2, '0')}-01`,
           createdIso,
           installment: count > 1 ? `${i + 1}/${count}` : '',
-          status: i === 0 ? status : 'pendente',
+          status: 'pendente',
           notes
         });
       }
@@ -1933,13 +2016,6 @@
       closeModal('newTxModal');
       showToast(count > 1 ? `${count} parcelas lançadas!` : 'Lançamento salvo!');
     });
-
-    function toggleTxStatus(id) {
-      commitState(s => ({
-        ...s,
-        tx: s.tx.map(t => t.id === id ? { ...t, status: t.status === 'pago' ? 'pendente' : 'pago' } : t)
-      }));
-    }
 
     function deleteTx(id) {
       const target = state.tx.find(t => t.id === id);
@@ -2061,19 +2137,115 @@
       showToast(savedCloud ? 'Senha atualizada na nuvem!' : 'Senha salva neste navegador!');
     });
 
-    // Compartilhar resumo
-    function openShareModal() {
-      const monthlyCredit = state.tx.filter(t => t.year === state.y && t.month === state.m && t.paymentType === 'credito' && (!filterPerson || t.personId === filterPerson));
-      const personLabel = filterPerson ? (state.people.find(p => p.id === filterPerson)?.name || '') : 'Geral';
+    // Compartilhar resumo (Crédito ou Débito do mês atual)
+    function openShareModal(type = 'credito') {
+      const isDeb = type === 'debito';
+      const applyPerson = !isDeb && Boolean(filterPerson);
+      const monthlyList = state.tx.filter(t =>
+        t.year === state.y &&
+        t.month === state.m &&
+        t.paymentType === (isDeb ? 'debito' : 'credito') &&
+        (!applyPerson || t.personId === filterPerson)
+      );
+      const personLabel = applyPerson ? (state.people.find(p => p.id === filterPerson)?.name || '') : 'Geral';
+      const statusLabel = state.monthStatus?.[mk(state.y, state.m)] === 'pago' ? 'Pago' : 'Pendente';
+      const titleLabel = isDeb ? 'Resumo Débito' : 'Resumo Crédito';
+      document.getElementById('shareModalTitle').textContent = `${titleLabel} para compartilhar`;
       const lines = [
-        `PulsePay · Resumo Crédito (${MN[state.m]}/${state.y}) — ${personLabel}`,
-        `Total: ${fmt(sum(monthlyCredit))}`,
+        `PulsePay · ${titleLabel} (${MN[state.m]}/${state.y}) — ${personLabel}`,
+        `Status do mês: ${statusLabel}`,
+        `Total: ${fmt(sum(monthlyList))}`,
         '',
-        ...monthlyCredit.map(t => `• ${t.place}${t.installment ? ` (${t.installment})` : ''} — ${fmt(t.amount)} [${t.bank}]`)
+        ...monthlyList.map(t => `• ${t.place}${t.installment ? ` (${t.installment})` : ''} — ${fmt(t.amount)} [${t.bank}]`)
       ];
       document.getElementById('shareText').value = lines.join('\n');
       openModal('shareModal');
     }
+
+    // Compartilhar resumo geral de TODOS os meses (totais gerais + totais por pessoa em cada mês)
+    function openAllMonthsShareModal() {
+      document.getElementById('shareModalTitle').textContent = 'Resumo geral · Todos os meses';
+      const yearly = state.tx.filter(t => t.year === state.y);
+      const yearTotalCre = sum(yearly.filter(t => t.paymentType === 'credito'));
+      const yearTotalDeb = sum(yearly.filter(t => t.paymentType === 'debito'));
+      const yearTotalAll = yearTotalCre + yearTotalDeb;
+
+      const lines = [
+        `📊 *PulsePay · Resumo Geral (${state.y})*`,
+        `Total acumulado no ano: *${fmt(yearTotalAll)}*`,
+        `• Crédito anual: ${fmt(yearTotalCre)}`,
+        `• Débito anual: ${fmt(yearTotalDeb)}`,
+        '━━━━━━━━━━━━━━━━━━━━'
+      ];
+
+      let activeMonths = 0;
+
+      MN.forEach((label, idx) => {
+        const mList = yearly.filter(t => t.month === idx);
+        const mCre = sum(mList.filter(t => t.paymentType === 'credito'));
+        const mDeb = sum(mList.filter(t => t.paymentType === 'debito'));
+        const mTotal = mCre + mDeb;
+        const mKey = mk(state.y, idx);
+        const statusTxt = state.monthStatus?.[mKey] === 'pago' ? '✅ Pago' : '⏳ Pendente';
+
+        if (!mList.length && state.monthStatus?.[mKey] !== 'pago') return;
+        activeMonths++;
+
+        lines.push('');
+        lines.push(`📅 *${label.toUpperCase()}/${state.y}* (${statusTxt})`);
+        lines.push(`Total do mês: *${fmt(mTotal)}*`);
+        lines.push(`• Crédito: ${fmt(mCre)} | Débito: ${fmt(mDeb)}`);
+
+        const peopleLines = [];
+        state.people.forEach(p => {
+          const pList = mList.filter(t => t.personId === p.id);
+          const pTotal = sum(pList);
+          if (pTotal !== 0) {
+            const pCre = sum(pList.filter(t => t.paymentType === 'credito'));
+            const pDeb = sum(pList.filter(t => t.paymentType === 'debito'));
+            const detail = pCre && pDeb
+              ? ` (Créd: ${fmt(pCre)} | Déb: ${fmt(pDeb)})`
+              : '';
+            peopleLines.push(`   👤 ${p.name}: *${fmt(pTotal)}*${detail}`);
+          }
+        });
+
+        const knownIds = new Set(state.people.map(p => p.id));
+        const otherTotal = sum(mList.filter(t => !knownIds.has(t.personId)));
+        if (otherTotal !== 0) {
+          peopleLines.push(`   👤 Outros: *${fmt(otherTotal)}*`);
+        }
+
+        if (peopleLines.length) {
+          lines.push('Valores por pessoa:');
+          lines.push(...peopleLines);
+        }
+      });
+
+      if (!activeMonths) {
+        lines.push('');
+        lines.push(`Nenhum lançamento registrado em ${state.y}.`);
+      }
+
+      lines.push('');
+      lines.push('━━━━━━━━━━━━━━━━━━━━');
+      lines.push('*Total Geral por Pessoa no Ano:*');
+      let hasAnyPerson = false;
+      state.people.forEach(p => {
+        const pYearTotal = sum(yearly.filter(t => t.personId === p.id));
+        if (pYearTotal !== 0) {
+          hasAnyPerson = true;
+          lines.push(`• ${p.name}: *${fmt(pYearTotal)}*`);
+        }
+      });
+      if (!hasAnyPerson) {
+        lines.push('• Nenhum valor registrado.');
+      }
+
+      document.getElementById('shareText').value = lines.join('\n');
+      openModal('shareModal');
+    }
+
     function copyShareText() {
       const txt = document.getElementById('shareText');
       txt.select();
