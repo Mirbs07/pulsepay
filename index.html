@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>PulsePay · Controle Financeiro Pessoal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -440,7 +441,7 @@
     }
     .page-sub { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 
-    /* Seletor de Ano e Mês */
+    /* Seletor de Ano e Mês (Compacto: apenas Mês + Pendente/Pago) */
     .period-bar { padding: 14px 16px; margin-bottom: 20px; display: grid; gap: 12px; }
     .period-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .months-grid {
@@ -456,12 +457,13 @@
 
     .month-card {
       display: flex;
-      flex-direction: column;
-      gap: 7px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       border-radius: 12px;
       border: 1px solid var(--line);
       background: #191821;
-      padding: 10px 11px;
+      padding: 10px 12px;
       transition: .16s ease;
     }
     .month-card:hover { border-color: #71697e; background: #22202b; }
@@ -469,54 +471,40 @@
       border-color: #934057;
       background: #391a29;
     }
-    .month-card-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
     .month-card-select {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
       border: none;
       background: transparent;
-      padding: 0;
+      padding: 2px 0;
       text-align: left;
-    }
-    .month-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      gap: 4px;
-    }
-    .month-card-sub {
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-      width: 100%;
-      font-size: 11px;
-      line-height: 1.3;
-      color: var(--muted);
     }
     .month-status-pill {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      min-height: 22px;
+      min-height: 24px;
       border-radius: 999px;
       border: 1px solid var(--line);
       background: #121118;
-      padding: 2px 8px;
-      font-size: 10px;
+      padding: 2px 9px;
+      font-size: 11px;
       font-weight: 800;
       letter-spacing: .02em;
+      flex-shrink: 0;
       transition: .16s ease;
     }
     .month-status-pill:hover { background: #262432; border-color: #676278; }
+    .month-status-pill.is-paid {
+      border-color: rgba(108, 228, 173, 0.35);
+      background: rgba(108, 228, 173, 0.1);
+    }
+    .month-status-pill.is-pending {
+      border-color: rgba(248, 209, 23, 0.32);
+      background: rgba(248, 209, 23, 0.08);
+    }
     .month-status-dot {
       width: 6px;
       height: 6px;
@@ -856,7 +844,7 @@
         </div>
       </header>
 
-      <!-- Barra de Ano e Mês -->
+      <!-- Barra de Ano e Mês (somente mês + Pendente/Pago clicável) -->
       <section id="periodBar" class="panel period-bar">
         <div class="period-row">
           <span style="font-size:13px;font-weight:700;color:var(--muted);margin-right:4px">📅 Período de cobrança</span>
@@ -871,7 +859,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay · Controle financeiro pessoal</span>
+        <span>PulsePay v2.2 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1432,30 +1420,17 @@
       document.getElementById('todayMonthBtn').classList.toggle('hidden', state.y === now.getFullYear() && state.m === now.getMonth());
 
       document.getElementById('monthsGrid').innerHTML = MN.map((label, idx) => {
-        const mList = yearly.filter(t => t.month === idx);
-        const mCre = sum(mList.filter(t => t.paymentType === 'credito'));
-        const mDeb = sum(mList.filter(t => t.paymentType === 'debito'));
-        const mTotal = mCre + mDeb;
         const mKey = mk(state.y, idx);
         const isPaid = state.monthStatus?.[mKey] === 'pago';
         const dotColor = isPaid ? 'var(--gain)' : 'var(--gold)';
         return `
           <div class="month-card ${idx === state.m ? 'selected' : ''}">
-            <div class="month-card-header">
-              <button type="button" class="month-card-select" style="flex-direction:row;align-items:center;gap:6px;width:auto" onclick="setPeriod(${state.y}, ${idx})">
-                <span style="font-weight:800;font-size:13px">${label.toUpperCase()}</span>
-              </button>
-              <button type="button" class="month-status-pill ${isPaid ? 'text-gain' : 'text-gold'}" title="Alternar status do mês" onclick="toggleMonthStatus(${state.y}, ${idx})">
-                <span class="month-status-dot" style="background:${dotColor}"></span>
-                <span>${isPaid ? 'Pago' : 'Pendente'}</span>
-              </button>
-            </div>
             <button type="button" class="month-card-select" onclick="setPeriod(${state.y}, ${idx})">
-              <strong class="tabular-nums" style="font-size:13px">${fmt(mTotal)}</strong>
-              <div class="month-card-sub tabular-nums">
-                <span>${fmt(mCre)} · crédito</span>
-                <span>${fmt(mDeb)} · débito</span>
-              </div>
+              <span style="font-weight:800;font-size:13px">${label.toUpperCase()}</span>
+            </button>
+            <button type="button" class="month-status-pill ${isPaid ? 'is-paid text-gain' : 'is-pending text-gold'}" title="Clique para alternar entre Pendente e Pago" onclick="toggleMonthStatus(${state.y}, ${idx})">
+              <span class="month-status-dot" style="background:${dotColor}"></span>
+              <span>${isPaid ? 'Pago' : 'Pendente'}</span>
             </button>
           </div>
         `;
@@ -2232,7 +2207,6 @@
       ].join('\n');
     }
 
-    // Compartilhar resumo (Crédito ou Débito do mês atual, incluindo por cartão e pessoa)
     function openShareModal(type = 'credito') {
       const isDeb = type === 'debito';
       const applyPerson = !isDeb && Boolean(filterPerson);
@@ -2250,7 +2224,6 @@
       openModal('shareModal');
     }
 
-    // Compartilhar resumo geral de TODOS os meses (com cartão e pessoa em cada mês)
     function openAllMonthsShareModal() {
       document.getElementById('shareModalTitle').textContent = 'Resumo geral · Todos os meses';
       const yearly = state.tx.filter(t => t.year === state.y);
