@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>PulsePay · Controle Financeiro Pessoal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -440,7 +441,7 @@
     }
     .page-sub { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 
-    /* Seletor de Ano e Mês */
+    /* Seletor de Ano e Mês (Compacto: apenas Mês + Pendente/Pago) */
     .period-bar { padding: 14px 16px; margin-bottom: 20px; display: grid; gap: 12px; }
     .period-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .months-grid {
@@ -843,7 +844,7 @@
         </div>
       </header>
 
-      <!-- Barra de Ano e Mês -->
+      <!-- Barra de Ano e Mês (somente mês + Pendente/Pago clicável) -->
       <section id="periodBar" class="panel period-bar">
         <div class="period-row">
           <span style="font-size:13px;font-weight:700;color:var(--muted);margin-right:4px">📅 Período de cobrança</span>
@@ -858,7 +859,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay · Controle financeiro pessoal</span>
+        <span>PulsePay v2.2 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -2206,7 +2207,6 @@
       ].join('\n');
     }
 
-    // Compartilhar resumo (Crédito ou Débito do mês atual, incluindo por cartão e pessoa)
     function openShareModal(type = 'credito') {
       const isDeb = type === 'debito';
       const applyPerson = !isDeb && Boolean(filterPerson);
@@ -2224,7 +2224,6 @@
       openModal('shareModal');
     }
 
-    // Compartilhar resumo geral de TODOS os meses (com cartão e pessoa em cada mês)
     function openAllMonthsShareModal() {
       document.getElementById('shareModalTitle').textContent = 'Resumo geral · Todos os meses';
       const yearly = state.tx.filter(t => t.year === state.y);
