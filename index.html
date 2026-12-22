@@ -680,6 +680,15 @@
     @media (max-width: 520px) { .form-2col { grid-template-columns: 1fr; } }
     .field-label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 
+    .split-box {
+      border: 1px solid #3c354c;
+      background: #12101c;
+      padding: 12px;
+      border-radius: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
     .toast {
       position: fixed; right: 18px; bottom: 18px; z-index: 60;
       border: 1px solid #f8d11766; background: var(--panel); color: var(--gold);
@@ -859,7 +868,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.2 · Controle financeiro pessoal</span>
+        <span>PulsePay v2.3 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -922,6 +931,30 @@
           <select id="txBank" class="field"></select>
         </label>
       </div>
+
+      <!-- Divisão entre pessoas (vale para 1x e para parcelado) -->
+      <div class="split-box">
+        <label class="field-label">Quem paga?
+          <select id="txSplitMode" class="field">
+            <option value="solo">Só a pessoa selecionada</option>
+            <option value="shared">Dividir com mais alguém</option>
+          </select>
+        </label>
+        <div id="txSplitFields" class="hidden" style="display:grid;gap:10px">
+          <div class="form-2col">
+            <label class="field-label">Dividir com
+              <select id="txSplitPerson" class="field"></select>
+            </label>
+            <label class="field-label">Proporção
+              <select id="txSplitRatio" class="field">
+                <option value="50_50">50% / 50% (meio a meio)</option>
+              </select>
+            </label>
+          </div>
+          <p id="splitPreview" style="margin:0;font-size:13px;color:var(--gain);font-weight:600"></p>
+        </div>
+      </div>
+
       <label class="field-label">Observação (opcional)
         <input type="text" id="txNotes" class="field" placeholder="Detalhes extras" maxlength="100" />
       </label>
@@ -1087,6 +1120,7 @@
       const n = parseFloat(cleaned);
       return Number.isFinite(n) ? n : 0;
     };
+    const roundCents = (v) => Math.round((Number(v || 0) + Number.EPSILON) * 100) / 100;
     const mk = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}`;
     const todayIso = () => new Date().toISOString().slice(0, 10);
     const fd = (iso) => {
@@ -1927,7 +1961,7 @@
     }
 
     // =========================================================================
-    // AÇÕES DE LANÇAMENTOS, FIXOS, PESSOAS & MODAIS
+    // AÇÕES DE LANÇAMENTOS, DIVISÃO, FIXOS, PESSOAS & MODAIS
     // =========================================================================
     function openModal(id) {
       if (id === 'peopleModal') renderPeopleModal();
@@ -1937,19 +1971,68 @@
       document.getElementById(id).close();
     }
 
+    function populateSplitPartnerSelect(keepSelectedId = '') {
+      const primaryId = document.getElementById('txPerson').value;
+      const partnerSelect = document.getElementById('txSplitPerson');
+      const candidates = state.people.filter(p => p.id !== primaryId);
+      if (!candidates.length) {
+        partnerSelect.innerHTML = `<option value="">Cadastre outra pessoa em Pessoas</option>`;
+        partnerSelect.disabled = true;
+        return;
+      }
+      partnerSelect.disabled = false;
+      const chosen = candidates.some(p => p.id === keepSelectedId) ? keepSelectedId : candidates[0].id;
+      partnerSelect.innerHTML = candidates.map(p => `<option value="${p.id}" ${p.id === chosen ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+    }
+
+    function updateSplitPreview() {
+      const splitMode = document.getElementById('txSplitMode').value;
+      const fields = document.getElementById('txSplitFields');
+      const isShared = splitMode === 'shared';
+      fields.classList.toggle('hidden', !isShared);
+      if (!isShared) return;
+
+      const primaryId = document.getElementById('txPerson').value;
+      const partnerId = document.getElementById('txSplitPerson').value;
+      const primaryName = state.people.find(p => p.id === primaryId)?.name || 'Pessoa 1';
+      const partnerName = state.people.find(p => p.id === partnerId)?.name;
+
+      if (!partnerId) {
+        document.getElementById('splitPreview').textContent = 'Adicione outra pessoa no menu Pessoas para dividir.';
+        return;
+      }
+
+      const rawVal = num(document.getElementById('txAmount').value);
+      const count = Math.max(1, Math.min(60, parseInt(document.getElementById('txInstallments').value || '1', 10)));
+      const mode = document.getElementById('txInstallmentMode').value;
+      const perInstallment = count > 1 ? (mode === 'total' ? rawVal / count : rawVal) : rawVal;
+
+      const firstHalf = roundCents(perInstallment / 2);
+      const secondHalf = roundCents(perInstallment - firstHalf);
+
+      const suffix = count > 1 ? ` por parcela (${count}x)` : '';
+      document.getElementById('splitPreview').textContent =
+        `${primaryName}: ${fmt(firstHalf)}${suffix} · ${partnerName}: ${fmt(secondHalf)}${suffix}`;
+    }
+
     function openNewTxModal() {
       document.getElementById('txCreatedIso').value = todayIso();
       document.getElementById('txType').value = currentView === 'deb' ? 'debito' : 'credito';
       document.getElementById('txChargeMonth').innerHTML = MONTHS.map((m, i) => `<option value="${i}" ${i === state.m ? 'selected' : ''}>${m}</option>`).join('');
       document.getElementById('txChargeYear').innerHTML = state.years.map(y => `<option value="${y}" ${y === state.y ? 'selected' : ''}>${y}</option>`).join('');
-      document.getElementById('txPerson').innerHTML = state.people.map(p => `<option value="${p.id}" ${p.id === filterPerson ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+      const personSelect = document.getElementById('txPerson');
+      personSelect.innerHTML = state.people.map(p => `<option value="${p.id}" ${p.id === filterPerson ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
       const bankNames = [...new Set([...state.banks.map(b => b.name), ...Object.keys(BANK_COLORS)])];
       document.getElementById('txBank').innerHTML = bankNames.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
       document.getElementById('txPlace').value = '';
       document.getElementById('txAmount').value = '';
       document.getElementById('txInstallments').value = '1';
+      document.getElementById('txInstallmentMode').value = 'total';
+      document.getElementById('txSplitMode').value = 'solo';
       document.getElementById('txNotes').value = '';
+      populateSplitPartnerSelect();
       updateInstallmentPreview();
+      updateSplitPreview();
       openModal('newTxModal');
     }
 
@@ -1964,10 +2047,22 @@
         const total = mode === 'total' ? val : val * count;
         document.getElementById('installmentPreview').textContent = `${count}x de ${fmt(perPart)} (Total: ${fmt(total)})`;
       }
+      updateSplitPreview();
     }
+
     document.getElementById('txInstallments').addEventListener('input', updateInstallmentPreview);
     document.getElementById('txAmount').addEventListener('input', updateInstallmentPreview);
     document.getElementById('txInstallmentMode').addEventListener('change', updateInstallmentPreview);
+    document.getElementById('txPerson').addEventListener('change', () => {
+      const prevPartner = document.getElementById('txSplitPerson').value;
+      populateSplitPartnerSelect(prevPartner);
+      updateSplitPreview();
+    });
+    document.getElementById('txSplitMode').addEventListener('change', () => {
+      populateSplitPartnerSelect();
+      updateSplitPreview();
+    });
+    document.getElementById('txSplitPerson').addEventListener('change', updateSplitPreview);
 
     document.getElementById('newTxForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1980,12 +2075,15 @@
       const count = Math.max(1, Math.min(60, parseInt(document.getElementById('txInstallments').value || '1', 10)));
       const mode = document.getElementById('txInstallmentMode').value;
       const personId = document.getElementById('txPerson').value;
+      const splitMode = document.getElementById('txSplitMode').value;
+      const splitPersonId = splitMode === 'shared' ? document.getElementById('txSplitPerson').value : '';
       const bank = document.getElementById('txBank').value;
       const notes = document.getElementById('txNotes').value.trim();
 
       if (!place || rawVal === 0) return;
 
-      const gid = count > 1 ? uid() : null;
+      const isShared = splitMode === 'shared' && splitPersonId && splitPersonId !== personId;
+      const gid = (count > 1 || isShared) ? uid() : null;
       const newItems = [];
       const extraYears = new Set(state.years);
 
@@ -1995,25 +2093,69 @@
         const mo = totalMonths % 12;
         extraYears.add(yr);
         const partValue = count > 1
-          ? (mode === 'total' ? Number((rawVal / count).toFixed(2)) : rawVal)
-          : rawVal;
+          ? (mode === 'total' ? roundCents(rawVal / count) : roundCents(rawVal))
+          : roundCents(rawVal);
 
-        newItems.push({
-          id: uid() + i,
-          gid,
-          place,
-          amount: partValue,
-          paymentType,
-          bank,
-          personId,
-          year: yr,
-          month: mo,
-          iso: `${yr}-${String(mo + 1).padStart(2, '0')}-01`,
-          createdIso,
-          installment: count > 1 ? `${i + 1}/${count}` : '',
-          status: 'pendente',
-          notes
-        });
+        const instLabel = count > 1 ? `${i + 1}/${count}` : '';
+
+        if (isShared) {
+          const shareA = roundCents(partValue / 2);
+          const shareB = roundCents(partValue - shareA);
+          const nameB = state.people.find(p => p.id === splitPersonId)?.name || 'Outra pessoa';
+          const splitNoteA = `Dividido 50/50 com ${nameB}`;
+          const nameA = state.people.find(p => p.id === personId)?.name || 'Pessoa';
+          const splitNoteB = `Dividido 50/50 com ${nameA}`;
+
+          newItems.push({
+            id: uid() + i * 2,
+            gid,
+            place,
+            amount: shareA,
+            paymentType,
+            bank,
+            personId,
+            year: yr,
+            month: mo,
+            iso: `${yr}-${String(mo + 1).padStart(2, '0')}-01`,
+            createdIso,
+            installment: instLabel,
+            status: 'pendente',
+            notes: notes ? `${notes} · ${splitNoteA}` : splitNoteA
+          });
+          newItems.push({
+            id: uid() + i * 2 + 1,
+            gid,
+            place,
+            amount: shareB,
+            paymentType,
+            bank,
+            personId: splitPersonId,
+            year: yr,
+            month: mo,
+            iso: `${yr}-${String(mo + 1).padStart(2, '0')}-01`,
+            createdIso,
+            installment: instLabel,
+            status: 'pendente',
+            notes: notes ? `${notes} · ${splitNoteB}` : splitNoteB
+          });
+        } else {
+          newItems.push({
+            id: uid() + i,
+            gid,
+            place,
+            amount: partValue,
+            paymentType,
+            bank,
+            personId,
+            year: yr,
+            month: mo,
+            iso: `${yr}-${String(mo + 1).padStart(2, '0')}-01`,
+            createdIso,
+            installment: instLabel,
+            status: 'pendente',
+            notes
+          });
+        }
       }
 
       commitState(s => ({
@@ -2023,21 +2165,29 @@
       }));
 
       closeModal('newTxModal');
-      showToast(count > 1 ? `${count} parcelas lançadas!` : 'Lançamento salvo!');
+      if (isShared && count > 1) {
+        showToast(`${count} parcelas divididas entre 2 pessoas!`);
+      } else if (isShared) {
+        showToast('Lançamento dividido entre 2 pessoas!');
+      } else if (count > 1) {
+        showToast(`${count} parcelas lançadas!`);
+      } else {
+        showToast('Lançamento salvo!');
+      }
     });
 
     function deleteTx(id) {
       const target = state.tx.find(t => t.id === id);
       if (!target) return;
-      const isParcelado = target.gid && target.installment;
-      const deleteFuture = isParcelado && confirm(`Excluir "${target.place}" (${target.installment}) e também as parcelas seguintes deste lançamento?`);
-      if (!isParcelado && !confirm(`Excluir "${target.place}"?`)) return;
+      const isGrouped = Boolean(target.gid);
+      const deleteFuture = isGrouped && confirm(`Excluir "${target.place}" e também as parcelas/divisões vinculadas deste lançamento?`);
+      if (!isGrouped && !confirm(`Excluir "${target.place}"?`)) return;
 
       commitState(s => ({
         ...s,
         tx: s.tx.filter(t => {
           if (t.id === id) return false;
-          if (deleteFuture && t.gid === target.gid && t.iso > target.iso) return false;
+          if (deleteFuture && t.gid === target.gid && t.iso >= target.iso) return false;
           return true;
         })
       }));
