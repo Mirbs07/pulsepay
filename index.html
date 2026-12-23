@@ -170,6 +170,63 @@
       color: #ffd8e0;
     }
 
+
+    .search-inline-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 220px;
+      max-width: 300px;
+      flex: 1 1 220px;
+    }
+    .search-inline-wrap .search-icon {
+      position: absolute;
+      left: 12px;
+      color: var(--muted);
+      pointer-events: none;
+      display: grid;
+      place-items: center;
+    }
+    .search-inline-wrap input {
+      padding-left: 36px;
+      padding-right: 36px;
+      min-height: 44px;
+      border-radius: 12px;
+      background: #100f17;
+    }
+    .search-inline-clear {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+    }
+    .search-inline-clear:hover { color: var(--ink); background: #ffffff14; }
+    .bank-chip-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .chip-bank[aria-pressed="true"] {
+      border-color: var(--bank-color, #934057);
+      background: color-mix(in srgb, var(--bank-color, #934057) 24%, #191821);
+      color: #fff;
+    }
+    .filter-label {
+      margin: 0 0 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
     .text-loss { color: var(--loss) !important; }
     .text-gain { color: var(--gain) !important; }
     .text-gold { color: var(--gold) !important; }
@@ -868,7 +925,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.4 · Controle financeiro pessoal</span>
+        <span>PulsePay v2.5 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1121,7 +1178,13 @@
 
     let currentView = 'ini';
     let filterPerson = '';
+    let filterBankCre = '';
+    let searchQueryCre = '';
+    let filterPersonDeb = '';
+    let filterBankDeb = '';
+    let searchQueryDeb = '';
     let creditSort = 'date_desc';
+    let debitSort = 'date_desc';
     let histFilter = { y: '', m: '', t: 'todos', b: '', p: '', q: '', s: 'date_desc' };
     let sbClient = null;
     let syncStatus = 'local';
@@ -1413,6 +1476,22 @@
       ['his', 'Histórico', '🕒']
     ];
 
+
+    function onInlineSearchInput(type, val) {
+      if (type === 'cre') searchQueryCre = val;
+      else searchQueryDeb = val;
+      const inputId = type === 'cre' ? 'creSearchInput' : 'debSearchInput';
+      render();
+      const inp = document.getElementById(inputId);
+      if (inp) {
+        inp.focus();
+        try { inp.setSelectionRange(val.length, val.length); } catch (e) {}
+      }
+    }
+    function clearInlineSearch(type) {
+      onInlineSearchInput(type, '');
+    }
+
     function setView(v) {
       currentView = v;
       window.scrollTo(0, 0);
@@ -1589,28 +1668,61 @@
         `;
       } else if (currentView === 'cre') {
         const validPerson = state.people.some(p => p.id === filterPerson) ? filterPerson : '';
-        const list = sortTx(credit.filter(t => !validPerson || t.personId === validPerson), creditSort);
+        const qCre = searchQueryCre.trim().toLowerCase();
+        const byPerson = credit.filter(t => !validPerson || t.personId === validPerson);
+        const bankNames = [...new Set([...state.banks.map(b => b.name), ...credit.map(t => t.bank)])];
+        const validBank = bankNames.includes(filterBankCre) ? filterBankCre : '';
+        const list = sortTx(byPerson.filter(t =>
+          (!validBank || t.bank === validBank) &&
+          (!qCre || t.place.toLowerCase().includes(qCre) || (t.notes || '').toLowerCase().includes(qCre))
+        ), creditSort);
         const total = sum(list);
+        const personLabel = validPerson ? state.people.find(p=>p.id===validPerson)?.name.toUpperCase() : 'TODAS';
+        const bankLabel = validBank ? validBank.toUpperCase() : 'TODOS OS BANCOS';
         container.innerHTML = `
           <div style="display:grid;gap:16px">
             <section class="panel sec-panel">
               <div class="sec-head">
                 <div>
                   <h2 class="sec-title">💳 Cartão de crédito</h2>
-                  <p class="sec-sub">${validPerson ? escapeHtml(state.people.find(p=>p.id===validPerson)?.name) : 'Todas as pessoas'} · ${MN[state.m]}/${state.y} · ${list.length} lançamentos</p>
+                  <p class="sec-sub">${escapeHtml(bankLabel)} · ${escapeHtml(personLabel)} · ${MN[state.m]}/${state.y} · ${list.length} ${list.length === 1 ? 'lançamento' : 'lançamentos'}</p>
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
                   <button type="button" class="btn" onclick="openShareModal('credito')">Compartilhar resumo ↗</button>
                   <button type="button" class="btn" onclick="openAllMonthsShareModal()">Resumo de todos os meses ↗</button>
+                  <div class="search-inline-wrap">
+                    <span class="search-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    </span>
+                    <input id="creSearchInput" type="search" class="field" placeholder="Buscar lançamento..." value="${escapeHtml(searchQueryCre)}" oninput="onInlineSearchInput('cre', this.value)" />
+                    ${searchQueryCre ? `<button type="button" class="search-inline-clear" title="Limpar busca" onclick="clearInlineSearch('cre')">✕</button>` : ''}
+                  </div>
                 </div>
               </div>
               <p class="tabular-nums ${amountTone(total)}" style="margin:0 0 16px;font-size:32px;font-weight:800">${fmt(total)}</p>
+
+              <p class="filter-label">Pessoa</p>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
                 <button type="button" class="chip" aria-pressed="${validPerson === ''}" onclick="filterPerson='';render()">Todas</button>
                 ${state.people.map(p => `<button type="button" class="chip" aria-pressed="${validPerson === p.id}" onclick="filterPerson='${p.id}';render()">${escapeHtml(p.name)}</button>`).join('')}
                 <button type="button" class="chip" onclick="openModal('peopleModal')">👥 Gerenciar pessoas</button>
               </div>
-              <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)">Ordenar por</p>
+
+              <p class="filter-label">Banco</p>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+                <button type="button" class="chip" aria-pressed="${validBank === ''}" onclick="filterBankCre='';render()">Todos os bancos</button>
+                ${bankNames.map(bName => {
+                  const bColor = state.banks.find(b => b.name === bName)?.color || BANK_COLORS[bName] || '#8291AE';
+                  const bSum = sum(byPerson.filter(t => t.bank === bName));
+                  return `<button type="button" class="chip chip-bank" style="--bank-color:${bColor}" aria-pressed="${validBank === bName}" onclick="filterBankCre='${escapeHtml(bName).replace(/'/g,"\'")}';render()">
+                    <span class="bank-chip-dot" style="background:${bColor}"></span>
+                    <span>${escapeHtml(bName)}</span>
+                    <strong class="tabular-nums" style="opacity:.9">${fmt(bSum)}</strong>
+                  </button>`;
+                }).join('')}
+              </div>
+
+              <p class="filter-label">Ordenar por</p>
               <div style="display:flex;flex-wrap:wrap;gap:6px">
                 ${SORTS.map(([k, lbl]) => `<button type="button" class="chip" aria-pressed="${creditSort === k}" onclick="creditSort='${k}';render()">${lbl}</button>`).join('')}
               </div>
@@ -1623,21 +1735,71 @@
         `;
       } else if (currentView === 'deb') {
         const afterDeb = state.sal - fixedTotal - td;
+        const validPerson = state.people.some(p => p.id === filterPersonDeb) ? filterPersonDeb : '';
+        const qDeb = searchQueryDeb.trim().toLowerCase();
+        const byPerson = debit.filter(t => !validPerson || t.personId === validPerson);
+        const bankNames = [...new Set([...state.banks.map(b => b.name), ...debit.map(t => t.bank)])];
+        const validBank = bankNames.includes(filterBankDeb) ? filterBankDeb : '';
+        const list = sortTx(byPerson.filter(t =>
+          (!validBank || t.bank === validBank) &&
+          (!qDeb || t.place.toLowerCase().includes(qDeb) || (t.notes || '').toLowerCase().includes(qDeb))
+        ), debitSort);
+        const total = sum(list);
+        const personLabel = validPerson ? state.people.find(p=>p.id===validPerson)?.name.toUpperCase() : 'TODAS';
+        const bankLabel = validBank ? validBank.toUpperCase() : 'TODOS OS BANCOS';
         container.innerHTML = `
-          <section class="panel sec-panel">
-            <div class="sec-head">
-              <div>
-                <h2 class="sec-title">👛 Gastos em débito</h2>
-                <p class="sec-sub">Após fixos e débito: <strong class="${balanceTone(afterDeb)}">${afterDeb < 0 ? 'Faltam ' + fmt(Math.abs(afterDeb)) : 'Sobram ' + fmt(afterDeb)}</strong> · ${MN[state.m]}/${state.y}</p>
+          <div style="display:grid;gap:16px">
+            <section class="panel sec-panel">
+              <div class="sec-head">
+                <div>
+                  <h2 class="sec-title">👛 Gastos em débito</h2>
+                  <p class="sec-sub">${escapeHtml(bankLabel)} · ${escapeHtml(personLabel)} · ${MN[state.m]}/${state.y} · Após fixos e débito: <strong class="${balanceTone(afterDeb)}">${afterDeb < 0 ? 'Faltam ' + fmt(Math.abs(afterDeb)) : 'Sobram ' + fmt(afterDeb)}</strong></p>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                  <button type="button" class="btn" onclick="openShareModal('debito')">Compartilhar resumo ↗</button>
+                  <button type="button" class="btn" onclick="openAllMonthsShareModal()">Resumo de todos os meses ↗</button>
+                  <div class="search-inline-wrap">
+                    <span class="search-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    </span>
+                    <input id="debSearchInput" type="search" class="field" placeholder="Buscar lançamento..." value="${escapeHtml(searchQueryDeb)}" oninput="onInlineSearchInput('deb', this.value)" />
+                    ${searchQueryDeb ? `<button type="button" class="search-inline-clear" title="Limpar busca" onclick="clearInlineSearch('deb')">✕</button>` : ''}
+                  </div>
+                </div>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                <button type="button" class="btn" onclick="openShareModal('debito')">Compartilhar resumo ↗</button>
-                <button type="button" class="btn" onclick="openAllMonthsShareModal()">Resumo de todos os meses ↗</button>
+              <p class="tabular-nums ${amountTone(total)}" style="margin:0 0 16px;font-size:32px;font-weight:800">${fmt(total)}</p>
+
+              <p class="filter-label">Pessoa</p>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+                <button type="button" class="chip" aria-pressed="${validPerson === ''}" onclick="filterPersonDeb='';render()">Todas</button>
+                ${state.people.map(p => `<button type="button" class="chip" aria-pressed="${validPerson === p.id}" onclick="filterPersonDeb='${p.id}';render()">${escapeHtml(p.name)}</button>`).join('')}
+                <button type="button" class="chip" onclick="openModal('peopleModal')">👥 Gerenciar pessoas</button>
               </div>
-            </div>
-            <p class="tabular-nums ${amountTone(td)}" style="margin:0 0 16px;font-size:32px;font-weight:800">${fmt(td)}</p>
-            ${renderTxList(sortTx(debit, 'date_desc'))}
-          </section>
+
+              <p class="filter-label">Banco</p>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+                <button type="button" class="chip" aria-pressed="${validBank === ''}" onclick="filterBankDeb='';render()">Todos os bancos</button>
+                ${bankNames.map(bName => {
+                  const bColor = state.banks.find(b => b.name === bName)?.color || BANK_COLORS[bName] || '#8291AE';
+                  const bSum = sum(byPerson.filter(t => t.bank === bName));
+                  return `<button type="button" class="chip chip-bank" style="--bank-color:${bColor}" aria-pressed="${validBank === bName}" onclick="filterBankDeb='${escapeHtml(bName).replace(/'/g,"\'")}';render()">
+                    <span class="bank-chip-dot" style="background:${bColor}"></span>
+                    <span>${escapeHtml(bName)}</span>
+                    <strong class="tabular-nums" style="opacity:.9">${fmt(bSum)}</strong>
+                  </button>`;
+                }).join('')}
+              </div>
+
+              <p class="filter-label">Ordenar por</p>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                ${SORTS.map(([k, lbl]) => `<button type="button" class="chip" aria-pressed="${debitSort === k}" onclick="debitSort='${k}';render()">${lbl}</button>`).join('')}
+              </div>
+            </section>
+            <section class="panel sec-panel">
+              <h2 class="sec-title" style="margin-bottom:14px">Lançamentos de débito</h2>
+              ${renderTxList(list)}
+            </section>
+          </div>
         `;
       } else if (currentView === 'tudo') {
         container.innerHTML = `
