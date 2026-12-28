@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -1114,7 +1115,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.9 · Controle financeiro pessoal</span>
+        <span>PulsePay v3.0 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1891,8 +1892,8 @@
           (!validBank ? true : cp.bank === validBank) &&
           (!validPerson ? true : cp.personId === validPerson)
         );
-        const paidScope = sum(scopePayments);
-        const remainingTop = Math.max(0, roundCents(total - paidScope));
+        const paidScope = roundCents(sum(scopePayments));
+        const remainingTop = roundCents(total - paidScope);
         const paymentTxRows = scopePayments.map(cp => ({
           id: cp.id,
           isAbatement: true,
@@ -1950,13 +1951,13 @@
                 ${bankNames.map(bName => {
                   const bColor = state.banks.find(b => b.name === bName)?.color || BANK_COLORS[bName] || '#8291AE';
                   const bSumGross = sum(byPerson.filter(t => t.bank === bName));
-                  const bPaid = sum((state.cardPayments || []).filter(cp =>
+                  const bPaid = roundCents(sum((state.cardPayments || []).filter(cp =>
                     cp.year === state.y &&
                     cp.month === state.m &&
                     cp.bank === bName &&
                     (!validPerson ? true : cp.personId === validPerson)
-                  ));
-                  const bRem = Math.max(0, roundCents(bSumGross - bPaid));
+                  )));
+                  const bRem = roundCents(bSumGross - bPaid);
                   return `<button type="button" class="chip chip-bank" style="--bank-color:${bColor}" aria-pressed="${validBank === bName}" onclick="filterBankCre='${escapeHtml(bName).replace(/'/g,"\'")}';render()">
                     <span class="bank-chip-dot" style="background:${bColor}"></span>
                     <span>${escapeHtml(bName)}</span>
@@ -2477,13 +2478,13 @@
         (!validBank ? true : cp.bank === validBank) &&
         (!validPerson ? true : cp.personId === validPerson)
       );
-      const paidTotal = sum(payments);
-      const remainingScope = Math.max(0, roundCents(grossScope - paidTotal));
+      const paidTotal = roundCents(sum(payments));
+      const remainingScope = roundCents(grossScope - paidTotal);
 
       // Resumo global do cartão no mês (todos os bancos/pessoas) para salário restante
-      const allPaidMonth = sum((state.cardPayments || []).filter(cp => cp.year === state.y && cp.month === state.m));
+      const allPaidMonth = roundCents(sum((state.cardPayments || []).filter(cp => cp.year === state.y && cp.month === state.m)));
       const allCreditGross = sum(creditAll);
-      const allCreditRemaining = Math.max(0, roundCents(allCreditGross - allPaidMonth));
+      const allCreditRemaining = roundCents(allCreditGross - allPaidMonth);
 
       const myId = state.people[0]?.id || 'eu';
       const myCreditGross = sum(creditAll.filter(t => t.personId === myId));
@@ -2492,7 +2493,7 @@
         cp.month === state.m &&
         (cp.payerPersonId ? cp.payerPersonId === myId : (cp.personId === myId || (!cp.personId && !cp.bank)))
       ));
-      const myCreditRemaining = Math.max(0, roundCents(myCreditGross - myCreditPaid));
+      const myCreditRemaining = roundCents(myCreditGross - myCreditPaid);
       // Cálculo seguro usando state.tx e f.v (corrigindo TypeError de state.txs)
       const monthDebAll = (state.tx || []).filter(t => t.year === state.y && t.month === state.m && t.paymentType === 'debito');
       const monthFixedTotal = (state.fixed || []).reduce((acc, f) => acc + Number(f.v || 0), 0);
