@@ -341,7 +341,7 @@
     }
     .abate-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
     }
     @media (max-width: 820px) {
@@ -1114,7 +1114,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.8 · Controle financeiro pessoal</span>
+        <span>PulsePay v2.9 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1885,6 +1885,29 @@
           (!qCre || t.place.toLowerCase().includes(qCre) || (t.notes || '').toLowerCase().includes(qCre))
         ), creditSort);
         const total = sum(list);
+        const scopePayments = (state.cardPayments || []).filter(cp =>
+          cp.year === state.y &&
+          cp.month === state.m &&
+          (!validBank ? true : cp.bank === validBank) &&
+          (!validPerson ? true : cp.personId === validPerson)
+        );
+        const paidScope = sum(scopePayments);
+        const remainingTop = Math.max(0, roundCents(total - paidScope));
+        const paymentTxRows = scopePayments.map(cp => ({
+          id: cp.id,
+          isAbatement: true,
+          place: `Abatimento · Pago por ${state.people.find(p => p.id === (cp.payerPersonId || state.people[0]?.id || 'eu'))?.name || 'Eu'}`,
+          bank: cp.bank !== 'TODOS' ? cp.bank : 'Geral',
+          paymentType: 'credito',
+          personId: cp.personId || cp.payerPersonId || state.people[0]?.id || 'eu',
+          year: cp.year,
+          month: cp.month,
+          iso: cp.dateIso,
+          createdIso: cp.dateIso,
+          notes: cp.note || 'Pagamento / abatimento registrado',
+          amount: -Math.abs(Number(cp.amount || 0))
+        }));
+        const displayList = [...paymentTxRows, ...list];
         const personLabel = validPerson ? state.people.find(p=>p.id===validPerson)?.name.toUpperCase() : 'TODAS';
         const bankLabel = validBank ? validBank.toUpperCase() : 'TODOS OS BANCOS';
         container.innerHTML = `
@@ -1907,7 +1930,12 @@
                   </div>
                 </div>
               </div>
-              <p class="tabular-nums ${amountTone(total)}" style="margin:0 0 16px;font-size:32px;font-weight:800">${fmt(total)}</p>
+              <div style="margin:0 0 16px">
+                <p class="tabular-nums ${remainingTop > 0 ? '' : 'text-gain'}" style="margin:0;font-size:32px;font-weight:800">${fmt(remainingTop)}</p>
+                ${paidScope > 0
+                  ? `<p style="margin:2px 0 0;font-size:12px;color:var(--muted)">Falta pagar atual · Bruto: ${fmt(total)} · Abatido: <strong class="text-gain">${fmt(paidScope)}</strong></p>`
+                  : `<p style="margin:2px 0 0;font-size:12px;color:var(--muted)">Falta pagar atual</p>`}
+              </div>
 
               <p class="filter-label">Pessoa</p>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
@@ -1921,11 +1949,18 @@
                 <button type="button" class="chip" aria-pressed="${validBank === ''}" onclick="filterBankCre='';render()">Todos os bancos</button>
                 ${bankNames.map(bName => {
                   const bColor = state.banks.find(b => b.name === bName)?.color || BANK_COLORS[bName] || '#8291AE';
-                  const bSum = sum(byPerson.filter(t => t.bank === bName));
+                  const bSumGross = sum(byPerson.filter(t => t.bank === bName));
+                  const bPaid = sum((state.cardPayments || []).filter(cp =>
+                    cp.year === state.y &&
+                    cp.month === state.m &&
+                    cp.bank === bName &&
+                    (!validPerson ? true : cp.personId === validPerson)
+                  ));
+                  const bRem = Math.max(0, roundCents(bSumGross - bPaid));
                   return `<button type="button" class="chip chip-bank" style="--bank-color:${bColor}" aria-pressed="${validBank === bName}" onclick="filterBankCre='${escapeHtml(bName).replace(/'/g,"\'")}';render()">
                     <span class="bank-chip-dot" style="background:${bColor}"></span>
                     <span>${escapeHtml(bName)}</span>
-                    <strong class="tabular-nums" style="opacity:.9">${fmt(bSum)}</strong>
+                    <strong class="tabular-nums" style="opacity:.9">${fmt(bRem)}</strong>
                   </button>`;
                 }).join('')}
               </div>
@@ -1934,11 +1969,11 @@
               <div style="display:flex;flex-wrap:wrap;gap:6px">
                 ${SORTS.map(([k, lbl]) => `<button type="button" class="chip" aria-pressed="${creditSort === k}" onclick="creditSort='${k}';render()">${lbl}</button>`).join('')}
               </div>
-              ${renderCreditAbatementPanel(credit, validBank, validPerson, fixedTotal, td)}
+              ${renderCreditAbatementPanel(credit, validBank, validPerson)}
             </section>
             <section class="panel sec-panel">
               <h2 class="sec-title" style="margin-bottom:14px">Lançamentos de crédito</h2>
-              ${renderTxList(list)}
+              ${renderTxList(displayList)}
             </section>
           </div>
         `;
@@ -2332,6 +2367,24 @@
         return `<div style="border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;font-size:14px;color:var(--muted)">Nenhum lançamento encontrado para este filtro.</div>`;
       }
       return list.map(t => {
+        if (t.isAbatement) {
+          return `
+            <div class="tx-row">
+              <span class="bank-badge" style="background:rgba(108,228,173,0.16);border:1px solid rgba(108,228,173,0.45);color:var(--gain)" title="Abatimento / Pagamento realizado">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              </span>
+              <div style="min-width:0">
+                <div style="font-size:14px;font-weight:700;color:var(--gain);overflow-wrap:anywhere">${escapeHtml(t.place)}</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px">
+                  ${escapeHtml(t.bank)} · Abatimento de fatura · ${fd(t.iso)}
+                </div>
+                ${t.notes ? `<div style="font-size:12px;color:var(--muted)">${escapeHtml(t.notes)}</div>` : ''}
+              </div>
+              <div class="tabular-nums text-gain" style="text-align:right;font-size:14px;font-weight:800">- ${fmt(Math.abs(t.amount))}</div>
+              <button type="button" class="icon-btn tx-del text-muted" title="Remover abatimento" onclick="removeCardPayment(${t.id})">🗑️</button>
+            </div>
+          `;
+        }
         const personName = state.people.find(p => p.id === t.personId)?.name || 'Removido';
         const color = state.banks.find(b => b.name === t.bank)?.color || BANK_COLORS[t.bank] || '#3a3746';
         const initials = (t.bank || 'PP').slice(0, 2).toUpperCase();
@@ -2411,7 +2464,7 @@
       }));
     }
 
-    function renderCreditAbatementPanel(creditAll, validBank, validPerson, fixedTotal, td) {
+    function renderCreditAbatementPanel(creditAll, validBank, validPerson) {
       const scopeTx = creditAll.filter(t =>
         (!validBank || t.bank === validBank) &&
         (!validPerson || t.personId === validPerson)
@@ -2485,11 +2538,7 @@
               <div class="abate-stat-val tabular-nums ${remainingScope > 0 ? 'text-loss' : 'text-gain'}">${fmt(remainingScope)}</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">${remainingScope === 0 && grossScope > 0 ? 'Quitado neste escopo' : 'Após abatimentos'}</div>
             </div>
-            <div class="abate-stat">
-              <div class="abate-stat-label">Resto do seu salário (após fixos, débito e seu cartão)</div>
-              <div class="abate-stat-val tabular-nums ${balanceTone(salaryLeftAfterAll)}">${salaryLeftAfterAll < 0 ? 'Faltam ' + fmt(Math.abs(salaryLeftAfterAll)) : fmt(salaryLeftAfterAll)}</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px">Seu cartão restante: ${fmt(myCreditRemaining)}</div>
-            </div>
+
           </div>
 
           <form class="abate-form-row" onsubmit="addCardPayment(event, ${bankArg}, ${personArg})">
