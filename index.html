@@ -1114,7 +1114,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.7 · Controle financeiro pessoal</span>
+        <span>PulsePay v2.8 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1463,7 +1463,7 @@
       const monthStatus = raw.monthStatus && typeof raw.monthStatus === 'object' && !Array.isArray(raw.monthStatus)
         ? raw.monthStatus
         : {};
-      const cardPayments = Array.isArray(raw.cardPayments) ? raw.cardPayments.map(cp => ({ id: cp.id || uid(), year: Number(cp.year || y), month: Number.isInteger(Number(cp.month)) ? Number(cp.month) : m, bank: cp.bank || 'Nubank', personId: cp.personId || '', amount: Number(cp.amount || 0), dateIso: cp.dateIso || todayIso(), note: cp.note || '' })) : [];
+      const cardPayments = Array.isArray(raw.cardPayments) ? raw.cardPayments.map(cp => ({ id: cp.id || uid(), year: Number(cp.year || y), month: Number.isInteger(Number(cp.month)) ? Number(cp.month) : m, bank: cp.bank || 'Nubank', personId: cp.personId || '', payerPersonId: cp.payerPersonId || people[0]?.id || 'eu', amount: Number(cp.amount || 0), dateIso: cp.dateIso || todayIso(), note: cp.note || '' })) : [];
 
       return {
         y,
@@ -2366,6 +2366,7 @@
       e.preventDefault();
       const form = e.target;
       const amtInput = form.querySelector('input[name="payAmount"]');
+      const payerSelect = form.querySelector('select[name="payerPersonId"]');
       const noteInput = form.querySelector('input[name="payNote"]');
       const amount = roundCents(num(amtInput.value));
       if (amount <= 0) {
@@ -2374,6 +2375,7 @@
       }
       const bank = bankScope || 'TODOS';
       const personId = personScope || '';
+      const payerPersonId = (payerSelect?.value || state.people[0]?.id || 'eu');
       const note = (noteInput?.value || '').trim();
       const entry = {
         id: uid(),
@@ -2381,6 +2383,7 @@
         month: state.m,
         bank,
         personId,
+        payerPersonId,
         amount,
         dateIso: todayIso(),
         note
@@ -2389,7 +2392,8 @@
         ...s,
         cardPayments: [entry, ...(s.cardPayments || [])]
       }));
-      showToast(`Abatimento de ${fmt(amount)} registrado!`);
+      const payerName = state.people.find(p => p.id === payerPersonId)?.name || 'Eu';
+      showToast(`Abatimento de ${fmt(amount)} por ${payerName} registrado!`);
     }
 
     function removeCardPayment(id) {
@@ -2430,9 +2434,27 @@
 
       const myId = state.people[0]?.id || 'eu';
       const myCreditGross = sum(creditAll.filter(t => t.personId === myId));
-      const myCreditPaid = sum((state.cardPayments || []).filter(cp => cp.year === state.y && cp.month === state.m && (cp.personId === myId || (!cp.personId && !cp.bank))));
+      const myCreditPaid = sum((state.cardPayments || []).filter(cp =>
+        cp.year === state.y &&
+        cp.month === state.m &&
+        (cp.payerPersonId ? cp.payerPersonId === myId : (cp.personId === myId || (!cp.personId && !cp.bank)))
+      ));
       const myCreditRemaining = Math.max(0, roundCents(myCreditGross - myCreditPaid));
       const salaryLeftAfterAll = state.sal - fixedTotal - td - myCreditRemaining;
+
+      const paidByPerson = {};
+      payments.forEach(cp => {
+        const pid = cp.payerPersonId || myId;
+        paidByPerson[pid] = roundCents((paidByPerson[pid] || 0) + Number(cp.amount || 0));
+      });
+      const paidBySummary = Object.entries(paidByPerson)
+        .map(([pid, amt]) => `${state.people.find(p => p.id === pid)?.name || 'Eu'}: ${fmt(amt)}`)
+        .join(' · ');
+
+      const defaultPayerId = validPerson || myId;
+      const payerOptions = state.people.map(p =>
+        `<option value="${p.id}" ${p.id === defaultPayerId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
+      ).join('');
 
       const scopeLabel = [
         validBank || 'Todos os bancos',
@@ -2471,16 +2493,21 @@
           </div>
 
           <form class="abate-form-row" onsubmit="addCardPayment(event, ${bankArg}, ${personArg})">
-            <input type="text" name="payAmount" class="field" inputmode="decimal" placeholder="Valor pago / abatido (ex.: 331,33)" style="max-width:240px" required />
-            <input type="text" name="payNote" class="field" placeholder="Obs. opcional (ex.: Pix mainha)" style="flex:1;min-width:180px" maxlength="60" />
+            <select name="payerPersonId" class="field" style="max-width:185px" aria-label="Quem pagou" title="Quem pagou">
+              ${payerOptions}
+            </select>
+            <input type="text" name="payAmount" class="field" inputmode="decimal" placeholder="Valor pago / abatido (ex.: 331,33)" style="max-width:230px" required />
+            <input type="text" name="payNote" class="field" placeholder="Obs. opcional (ex.: Pix / fatura)" style="flex:1;min-width:160px" maxlength="60" />
             <button type="submit" class="btn btn-gold">Abater valor</button>
           </form>
 
           ${payments.length ? `
+            <div style="font-size:12px;color:var(--muted)">Quem pagou neste escopo: <strong class="text-gain">${escapeHtml(paidBySummary)}</strong></div>
             <div class="abate-history">
               ${payments.map(cp => {
-                const pName = cp.personId ? (state.people.find(p => p.id === cp.personId)?.name || '') : '';
-                const label = [cp.bank !== 'TODOS' ? cp.bank : 'Geral', pName, cp.note, fd(cp.dateIso)].filter(Boolean).join(' · ');
+                const payerName = state.people.find(p => p.id === (cp.payerPersonId || myId))?.name || 'Eu';
+                const scopePerson = cp.personId ? (state.people.find(p => p.id === cp.personId)?.name || '') : '';
+                const label = [`Pago por ${payerName}`, cp.bank !== 'TODOS' ? cp.bank : 'Geral', scopePerson ? `fatura ${scopePerson}` : '', cp.note, fd(cp.dateIso)].filter(Boolean).join(' · ');
                 return `
                   <span class="abate-tag">
                     <span>- ${fmt(cp.amount)} (${escapeHtml(label)})</span>
