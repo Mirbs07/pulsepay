@@ -2493,9 +2493,9 @@
         (cp.payerPersonId ? cp.payerPersonId === myId : (cp.personId === myId || (!cp.personId && !cp.bank)))
       ));
       const myCreditRemaining = Math.max(0, roundCents(myCreditGross - myCreditPaid));
-      // Cálculo seguro usando o escopo global do mês (evita ReferenceError)
-      const monthDebAll = state.txs.filter(t => t.year === state.y && t.month === state.m && t.type === 'deb');
-      const monthFixedTotal = sum(state.fixed || []);
+      // Cálculo seguro usando state.tx e f.v (corrigindo TypeError de state.txs)
+      const monthDebAll = (state.tx || []).filter(t => t.year === state.y && t.month === state.m && t.paymentType === 'debito');
+      const monthFixedTotal = (state.fixed || []).reduce((acc, f) => acc + Number(f.v || 0), 0);
       const monthDebitTotal = sum(monthDebAll);
       const salaryLeftAfterAll = state.sal - monthFixedTotal - monthDebitTotal - myCreditRemaining;
 
