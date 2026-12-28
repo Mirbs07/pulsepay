@@ -2493,7 +2493,11 @@
         (cp.payerPersonId ? cp.payerPersonId === myId : (cp.personId === myId || (!cp.personId && !cp.bank)))
       ));
       const myCreditRemaining = Math.max(0, roundCents(myCreditGross - myCreditPaid));
-      const salaryLeftAfterAll = state.sal - fixedTotal - td - myCreditRemaining;
+      // Cálculo seguro usando o escopo global do mês (evita ReferenceError)
+      const monthDebAll = state.txs.filter(t => t.year === state.y && t.month === state.m && t.type === 'deb');
+      const monthFixedTotal = sum(state.fixed || []);
+      const monthDebitTotal = sum(monthDebAll);
+      const salaryLeftAfterAll = state.sal - monthFixedTotal - monthDebitTotal - myCreditRemaining;
 
       const paidByPerson = {};
       payments.forEach(cp => {
@@ -2538,7 +2542,11 @@
               <div class="abate-stat-val tabular-nums ${remainingScope > 0 ? 'text-loss' : 'text-gain'}">${fmt(remainingScope)}</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">${remainingScope === 0 && grossScope > 0 ? 'Quitado neste escopo' : 'Após abatimentos'}</div>
             </div>
-
+            <div class="abate-stat">
+              <div class="abate-stat-label">${validPerson && validPerson !== myId ? 'Abatido por esta pessoa' : 'Meu salário após cartão'}</div>
+              <div class="abate-stat-val tabular-nums ${validPerson && validPerson !== myId ? 'text-gain' : (salaryLeftAfterAll >= 0 ? 'text-gain' : 'text-loss')}">${validPerson && validPerson !== myId ? fmt(paidTotal) : fmt(salaryLeftAfterAll)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">${validPerson && validPerson !== myId ? 'Total já pago no escopo' : 'Fixos + débito + sua parte restante'}</div>
+            </div>
           </div>
 
           <form class="abate-form-row" onsubmit="addCardPayment(event, ${bankArg}, ${personArg})">
