@@ -227,6 +227,107 @@
       color: var(--muted);
     }
 
+
+    /* Barra flutuante de ação rápida */
+    .quick-dock {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .quick-dock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 44px;
+      padding: 0 15px;
+      border-radius: 999px;
+      border: 1px solid #3d394c;
+      background: rgba(21, 21, 29, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .quick-dock-pill:hover {
+      transform: translateY(-2px);
+      border-color: #6b6480;
+      background: rgba(34, 32, 46, 0.96);
+    }
+    .quick-dock-fab {
+      width: 54px;
+      height: 54px;
+      border-radius: 999px;
+      border: none;
+      background: var(--gold);
+      color: #1d1705;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 12px 30px rgba(248, 209, 23, 0.28), 0 6px 16px rgba(0, 0, 0, 0.45);
+      transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+    }
+    .quick-dock-fab:hover {
+      transform: translateY(-2px) scale(1.04);
+      background: #ffdf47;
+      box-shadow: 0 14px 34px rgba(248, 209, 23, 0.36), 0 8px 18px rgba(0, 0, 0, 0.5);
+    }
+    .quick-dock-fab:active {
+      transform: scale(0.96);
+    }
+    .sidebar-new-btn {
+      margin: 10px 12px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(248, 209, 23, 0.45);
+      background: rgba(248, 209, 23, 0.08);
+      color: var(--gold);
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      transition: .16s ease;
+    }
+    .sidebar-new-btn:hover {
+      background: rgba(248, 209, 23, 0.16);
+      border-color: var(--gold);
+    }
+    .app-shell.sidebar-collapsed .sidebar-new-btn {
+      justify-content: center;
+      padding: 8px;
+      margin: 10px 10px 4px;
+    }
+    .app-shell.sidebar-collapsed .sidebar-new-btn .nav-label {
+      display: none;
+    }
+    @media (max-width: 960px) {
+      .sidebar-new-btn {
+        display: none;
+      }
+      .quick-dock {
+        right: 14px;
+        bottom: 14px;
+        gap: 8px;
+      }
+      .quick-dock-pill {
+        min-height: 40px;
+        padding: 0 12px;
+        font-size: 12px;
+      }
+      .quick-dock-fab {
+        width: 50px;
+        height: 50px;
+      }
+    }
+
     .text-loss { color: var(--loss) !important; }
     .text-gain { color: var(--gain) !important; }
     .text-gold { color: var(--gold) !important; }
@@ -471,10 +572,10 @@
       max-width: 1440px;
       width: 100%;
       margin: 0 auto;
-      padding: 22px 28px 40px;
+      padding: 22px 28px 96px;
       min-width: 0;
     }
-    @media (max-width: 640px) { .main-wrap { padding: 16px 14px 32px; } }
+    @media (max-width: 640px) { .main-wrap { padding: 16px 14px 88px; } }
 
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -871,6 +972,10 @@
 
       <div class="sidebar-section-label">Workspace</div>
       <nav class="sidebar-nav" id="sidebarNav" aria-label="Navegação principal"></nav>
+      <button type="button" class="sidebar-new-btn" onclick="openNewTxModal()" title="Novo lançamento">
+        <span style="display:grid;place-items:center;width:18px;flex-shrink:0;font-size:18px;font-weight:800">+</span>
+        <span class="nav-label">Novo lançamento</span>
+      </button>
 
       <div class="sidebar-footer">
         <div class="sidebar-section-label" style="padding:4px 8px 6px">Preferências</div>
@@ -925,10 +1030,26 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.5 · Controle financeiro pessoal</span>
+        <span>PulsePay v2.6 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
+    <!-- Barra flutuante de ação rápida (visível em todas as abas e ao rolar) -->
+    <div id="quickDock" class="quick-dock" aria-label="Ações rápidas">
+      <button type="button" class="quick-dock-pill" onclick="setView('cre')" title="Ir para Crédito">
+        <span aria-hidden="true">💳</span>
+        <span>Crédito</span>
+      </button>
+      <button type="button" class="quick-dock-pill" onclick="setView('deb')" title="Ir para Débito">
+        <span aria-hidden="true">👛</span>
+        <span>Débito</span>
+      </button>
+      <button type="button" class="quick-dock-fab" onclick="openNewTxModal()" title="Novo lançamento" aria-label="Novo lançamento">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
   <!-- MODAL: NOVO LANÇAMENTO -->
