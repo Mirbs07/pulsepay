@@ -2542,11 +2542,12 @@
               <div class="abate-stat-val tabular-nums ${remainingScope > 0 ? 'text-loss' : 'text-gain'}">${fmt(remainingScope)}</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">${remainingScope === 0 && grossScope > 0 ? 'Quitado neste escopo' : 'Após abatimentos'}</div>
             </div>
+            ${validPerson && validPerson !== myId ? `
             <div class="abate-stat">
-              <div class="abate-stat-label">${validPerson && validPerson !== myId ? 'Abatido por esta pessoa' : 'Meu salário após cartão'}</div>
-              <div class="abate-stat-val tabular-nums ${validPerson && validPerson !== myId ? 'text-gain' : (salaryLeftAfterAll >= 0 ? 'text-gain' : 'text-loss')}">${validPerson && validPerson !== myId ? fmt(paidTotal) : fmt(salaryLeftAfterAll)}</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px">${validPerson && validPerson !== myId ? 'Total já pago no escopo' : 'Fixos + débito + sua parte restante'}</div>
-            </div>
+              <div class="abate-stat-label">Abatido por esta pessoa</div>
+              <div class="abate-stat-val tabular-nums text-gain">${fmt(paidTotal)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">Total já pago no escopo</div>
+            </div>` : ''}
           </div>
 
           <form class="abate-form-row" onsubmit="addCardPayment(event, ${bankArg}, ${personArg})">
