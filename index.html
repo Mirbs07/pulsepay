@@ -328,6 +328,90 @@
       }
     }
 
+
+    /* Painel de abatimento / pagamento parcial por cartão e pessoa */
+    .abate-panel {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid #3c364d;
+      background: linear-gradient(145deg, rgba(28, 25, 38, 0.92), rgba(16, 15, 23, 0.95));
+      display: grid;
+      gap: 14px;
+    }
+    .abate-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .abate-grid { grid-template-columns: 1fr; }
+    }
+    .abate-stat {
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #111018;
+    }
+    .abate-stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .abate-stat-val {
+      margin-top: 4px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -.03em;
+    }
+    .abate-form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .abate-history {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .abate-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(108, 228, 173, 0.35);
+      background: rgba(108, 228, 173, 0.1);
+      color: var(--gain);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .abate-tag button {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-weight: 800;
+      padding: 0 2px;
+    }
+    .tx-row.is-paid {
+      opacity: .62;
+    }
+    .tx-paid-btn {
+      border: 1px solid var(--line);
+      background: #191821;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .tx-paid-btn.paid {
+      border-color: rgba(108, 228, 173, 0.45);
+      background: rgba(108, 228, 173, 0.14);
+      color: var(--gain);
+    }
+
     .text-loss { color: var(--loss) !important; }
     .text-gain { color: var(--gain) !important; }
     .text-gold { color: var(--gold) !important; }
@@ -1030,7 +1114,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v2.6 · Controle financeiro pessoal</span>
+        <span>PulsePay v2.7 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1285,6 +1369,7 @@
       sal: 0,
       accessPass: '',
       monthStatus: {},
+      cardPayments: [],
       people: [{ id: 'eu', name: 'Eu' }],
       banks: [
         { name: 'Nubank', color: '#820ad1' },
@@ -1378,6 +1463,7 @@
       const monthStatus = raw.monthStatus && typeof raw.monthStatus === 'object' && !Array.isArray(raw.monthStatus)
         ? raw.monthStatus
         : {};
+      const cardPayments = Array.isArray(raw.cardPayments) ? raw.cardPayments.map(cp => ({ id: cp.id || uid(), year: Number(cp.year || y), month: Number.isInteger(Number(cp.month)) ? Number(cp.month) : m, bank: cp.bank || 'Nubank', personId: cp.personId || '', amount: Number(cp.amount || 0), dateIso: cp.dateIso || todayIso(), note: cp.note || '' })) : [];
 
       return {
         y,
@@ -1386,6 +1472,7 @@
         sal: Number(raw.sal || 0),
         accessPass,
         monthStatus,
+        cardPayments,
         people,
         banks: Array.isArray(raw.banks) && raw.banks.length ? raw.banks : state.banks,
         fixed: Array.isArray(raw.fixed) ? raw.fixed.map(f => ({ id: f.id || uid(), n: f.n || 'Fixo', v: Number(f.v || 0), p: f.p || {} })) : [],
@@ -1847,6 +1934,7 @@
               <div style="display:flex;flex-wrap:wrap;gap:6px">
                 ${SORTS.map(([k, lbl]) => `<button type="button" class="chip" aria-pressed="${creditSort === k}" onclick="creditSort='${k}';render()">${lbl}</button>`).join('')}
               </div>
+              ${renderCreditAbatementPanel(credit, validBank, validPerson, fixedTotal, td)}
             </section>
             <section class="panel sec-panel">
               <h2 class="sec-title" style="margin-bottom:14px">Lançamentos de crédito</h2>
@@ -2248,12 +2336,12 @@
         const color = state.banks.find(b => b.name === t.bank)?.color || BANK_COLORS[t.bank] || '#3a3746';
         const initials = (t.bank || 'PP').slice(0, 2).toUpperCase();
         return `
-          <div class="tx-row">
+          <div class="tx-row ${t.status === 'pago' ? 'is-paid' : ''}">
             <span class="bank-badge" style="background:${color}">${escapeHtml(initials)}</span>
             <div style="min-width:0">
               <div style="font-size:14px;font-weight:700;overflow-wrap:anywhere">${escapeHtml(t.place)}</div>
               <div style="font-size:12px;color:var(--muted);margin-top:2px">
-                ${escapeHtml(t.bank)} · ${t.paymentType === 'credito' ? 'Crédito' : 'Débito'} · ${escapeHtml(personName)}${t.installment ? ` · <strong>${escapeHtml(t.installment)}</strong>` : ''}
+                ${escapeHtml(t.bank)} · ${t.paymentType === 'credito' ? 'Crédito' : 'Débito'} · ${escapeHtml(personName)}${t.installment ? ` · <strong>${escapeHtml(t.installment)}</strong>` : ''} · <button type="button" class="tx-paid-btn ${t.status === 'pago' ? 'paid' : ''}" onclick="toggleTxPaid(${t.id})">${t.status === 'pago' ? 'Pago' : 'Pendente'}</button>
               </div>
               <div style="font-size:12px;color:var(--muted)">
                 ${MN[t.month]}/${t.year}${t.createdIso && t.createdIso !== t.iso ? ` · Cad. ${fd(t.createdIso)}` : ''}${t.notes ? ` · ${escapeHtml(t.notes)}` : ''}
@@ -2269,6 +2357,143 @@
     // =========================================================================
     // AÇÕES DE LANÇAMENTOS, DIVISÃO, FIXOS, PESSOAS & MODAIS
     // =========================================================================
+
+    function getAbatementKey(year, month, bank, personId) {
+      return `${year}-${month}|${bank || 'ALL'}|${personId || 'ALL'}`;
+    }
+
+    function addCardPayment(e, bankScope, personScope) {
+      e.preventDefault();
+      const form = e.target;
+      const amtInput = form.querySelector('input[name="payAmount"]');
+      const noteInput = form.querySelector('input[name="payNote"]');
+      const amount = roundCents(num(amtInput.value));
+      if (amount <= 0) {
+        showToast('Digite um valor maior que R$ 0,00.');
+        return;
+      }
+      const bank = bankScope || 'TODOS';
+      const personId = personScope || '';
+      const note = (noteInput?.value || '').trim();
+      const entry = {
+        id: uid(),
+        year: state.y,
+        month: state.m,
+        bank,
+        personId,
+        amount,
+        dateIso: todayIso(),
+        note
+      };
+      commitState(s => ({
+        ...s,
+        cardPayments: [entry, ...(s.cardPayments || [])]
+      }));
+      showToast(`Abatimento de ${fmt(amount)} registrado!`);
+    }
+
+    function removeCardPayment(id) {
+      commitState(s => ({
+        ...s,
+        cardPayments: (s.cardPayments || []).filter(cp => cp.id !== id)
+      }));
+      showToast('Pagamento/abatimento removido.');
+    }
+
+    function toggleTxPaid(id) {
+      commitState(s => ({
+        ...s,
+        tx: s.tx.map(t => t.id === id ? { ...t, status: t.status === 'pago' ? 'pendente' : 'pago' } : t)
+      }));
+    }
+
+    function renderCreditAbatementPanel(creditAll, validBank, validPerson, fixedTotal, td) {
+      const scopeTx = creditAll.filter(t =>
+        (!validBank || t.bank === validBank) &&
+        (!validPerson || t.personId === validPerson)
+      );
+      const grossScope = sum(scopeTx);
+
+      const payments = (state.cardPayments || []).filter(cp =>
+        cp.year === state.y &&
+        cp.month === state.m &&
+        (!validBank ? true : cp.bank === validBank) &&
+        (!validPerson ? true : cp.personId === validPerson)
+      );
+      const paidTotal = sum(payments);
+      const remainingScope = Math.max(0, roundCents(grossScope - paidTotal));
+
+      // Resumo global do cartão no mês (todos os bancos/pessoas) para salário restante
+      const allPaidMonth = sum((state.cardPayments || []).filter(cp => cp.year === state.y && cp.month === state.m));
+      const allCreditGross = sum(creditAll);
+      const allCreditRemaining = Math.max(0, roundCents(allCreditGross - allPaidMonth));
+
+      const myId = state.people[0]?.id || 'eu';
+      const myCreditGross = sum(creditAll.filter(t => t.personId === myId));
+      const myCreditPaid = sum((state.cardPayments || []).filter(cp => cp.year === state.y && cp.month === state.m && (cp.personId === myId || (!cp.personId && !cp.bank))));
+      const myCreditRemaining = Math.max(0, roundCents(myCreditGross - myCreditPaid));
+      const salaryLeftAfterAll = state.sal - fixedTotal - td - myCreditRemaining;
+
+      const scopeLabel = [
+        validBank || 'Todos os bancos',
+        validPerson ? (state.people.find(p => p.id === validPerson)?.name || 'Pessoa') : 'Todas as pessoas'
+      ].join(' · ');
+
+      const bankArg = validBank ? `'${escapeHtml(validBank).replace(/'/g, "\'")}'` : "''";
+      const personArg = validPerson ? `'${escapeHtml(validPerson).replace(/'/g, "\'")}'` : "''";
+
+      return `
+        <div class="abate-panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <div>
+              <strong style="font-size:14px">✅ Abatimento e saldo restante do cartão</strong>
+              <div style="font-size:12px;color:var(--muted)">Escopo atual: ${escapeHtml(scopeLabel)} · ${MN[state.m]}/${state.y}</div>
+            </div>
+            <span class="chip" style="cursor:default">Fatura total restante: <strong class="tabular-nums text-gold">${fmt(allCreditRemaining)}</strong></span>
+          </div>
+
+          <div class="abate-grid">
+            <div class="abate-stat">
+              <div class="abate-stat-label">Bruto no escopo</div>
+              <div class="abate-stat-val tabular-nums">${fmt(grossScope)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">Pago/abatido: <strong class="text-gain">${fmt(paidTotal)}</strong></div>
+            </div>
+            <div class="abate-stat">
+              <div class="abate-stat-label">${validPerson && validPerson !== myId ? 'Falta essa pessoa te pagar' : 'Falta pagar no escopo'}</div>
+              <div class="abate-stat-val tabular-nums ${remainingScope > 0 ? 'text-loss' : 'text-gain'}">${fmt(remainingScope)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">${remainingScope === 0 && grossScope > 0 ? 'Quitado neste escopo' : 'Após abatimentos'}</div>
+            </div>
+            <div class="abate-stat">
+              <div class="abate-stat-label">Resto do seu salário (após fixos, débito e seu cartão)</div>
+              <div class="abate-stat-val tabular-nums ${balanceTone(salaryLeftAfterAll)}">${salaryLeftAfterAll < 0 ? 'Faltam ' + fmt(Math.abs(salaryLeftAfterAll)) : fmt(salaryLeftAfterAll)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">Seu cartão restante: ${fmt(myCreditRemaining)}</div>
+            </div>
+          </div>
+
+          <form class="abate-form-row" onsubmit="addCardPayment(event, ${bankArg}, ${personArg})">
+            <input type="text" name="payAmount" class="field" inputmode="decimal" placeholder="Valor pago / abatido (ex.: 331,33)" style="max-width:240px" required />
+            <input type="text" name="payNote" class="field" placeholder="Obs. opcional (ex.: Pix mainha)" style="flex:1;min-width:180px" maxlength="60" />
+            <button type="submit" class="btn btn-gold">Abater valor</button>
+          </form>
+
+          ${payments.length ? `
+            <div class="abate-history">
+              ${payments.map(cp => {
+                const pName = cp.personId ? (state.people.find(p => p.id === cp.personId)?.name || '') : '';
+                const label = [cp.bank !== 'TODOS' ? cp.bank : 'Geral', pName, cp.note, fd(cp.dateIso)].filter(Boolean).join(' · ');
+                return `
+                  <span class="abate-tag">
+                    <span>- ${fmt(cp.amount)} (${escapeHtml(label)})</span>
+                    <button type="button" title="Remover abatimento" onclick="removeCardPayment(${cp.id})">✕</button>
+                  </span>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
     function openModal(id) {
       if (id === 'peopleModal') renderPeopleModal();
       document.getElementById(id).showModal();
