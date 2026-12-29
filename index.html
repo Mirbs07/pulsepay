@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -411,6 +410,70 @@
       border-color: rgba(108, 228, 173, 0.45);
       background: rgba(108, 228, 173, 0.14);
       color: var(--gain);
+    }
+
+
+    /* Tabela simples de status por pessoa (Pendente / Pago) */
+    .people-status-table-wrap {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #111018;
+    }
+    .people-status-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .people-status-table th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line);
+      background: #171622;
+    }
+    .people-status-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: middle;
+    }
+    .people-status-table tr:last-child td { border-bottom: none; }
+    .people-status-table tr.is-paid-row { opacity: .68; }
+    .p-status-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 30px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #1a1924;
+      font-size: 12px;
+      font-weight: 800;
+      transition: .16s ease;
+    }
+    .p-status-btn:hover { border-color: #6f6a82; background: #262434; }
+    .p-status-btn.is-paid {
+      border-color: rgba(108, 228, 173, 0.45);
+      background: rgba(108, 228, 173, 0.14);
+      color: var(--gain);
+    }
+    .p-status-btn.is-pending {
+      border-color: rgba(248, 209, 23, 0.4);
+      background: rgba(248, 209, 23, 0.1);
+      color: var(--gold);
+    }
+    .p-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .p-summary-grid { grid-template-columns: 1fr; }
     }
 
     .text-loss { color: var(--loss) !important; }
@@ -1115,7 +1178,7 @@
       <div id="viewContainer"></div>
 
       <footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)">
-        <span>PulsePay v3.0 · Controle financeiro pessoal</span>
+        <span>PulsePay v3.1 · Controle financeiro pessoal</span>
         <span id="footerSync">Sincronizado</span>
       </footer>
     </main>
@@ -1371,6 +1434,7 @@
       accessPass: '',
       monthStatus: {},
       cardPayments: [],
+      personCardStatus: {},
       people: [{ id: 'eu', name: 'Eu' }],
       banks: [
         { name: 'Nubank', color: '#820ad1' },
@@ -1464,6 +1528,7 @@
       const monthStatus = raw.monthStatus && typeof raw.monthStatus === 'object' && !Array.isArray(raw.monthStatus)
         ? raw.monthStatus
         : {};
+      const personCardStatus = raw.personCardStatus && typeof raw.personCardStatus === 'object' && !Array.isArray(raw.personCardStatus) ? raw.personCardStatus : {};
       const cardPayments = Array.isArray(raw.cardPayments) ? raw.cardPayments.map(cp => ({ id: cp.id || uid(), year: Number(cp.year || y), month: Number.isInteger(Number(cp.month)) ? Number(cp.month) : m, bank: cp.bank || 'Nubank', personId: cp.personId || '', payerPersonId: cp.payerPersonId || people[0]?.id || 'eu', amount: Number(cp.amount || 0), dateIso: cp.dateIso || todayIso(), note: cp.note || '' })) : [];
 
       return {
@@ -1474,6 +1539,7 @@
         accessPass,
         monthStatus,
         cardPayments,
+        personCardStatus,
         people,
         banks: Array.isArray(raw.banks) && raw.banks.length ? raw.banks : state.banks,
         fixed: Array.isArray(raw.fixed) ? raw.fixed.map(f => ({ id: f.id || uid(), n: f.n || 'Fixo', v: Number(f.v || 0), p: f.p || {} })) : [],
@@ -1886,29 +1952,9 @@
           (!qCre || t.place.toLowerCase().includes(qCre) || (t.notes || '').toLowerCase().includes(qCre))
         ), creditSort);
         const total = sum(list);
-        const scopePayments = (state.cardPayments || []).filter(cp =>
-          cp.year === state.y &&
-          cp.month === state.m &&
-          (!validBank ? true : cp.bank === validBank) &&
-          (!validPerson ? true : cp.personId === validPerson)
-        );
-        const paidScope = roundCents(sum(scopePayments));
-        const remainingTop = roundCents(total - paidScope);
-        const paymentTxRows = scopePayments.map(cp => ({
-          id: cp.id,
-          isAbatement: true,
-          place: `Abatimento · Pago por ${state.people.find(p => p.id === (cp.payerPersonId || state.people[0]?.id || 'eu'))?.name || 'Eu'}`,
-          bank: cp.bank !== 'TODOS' ? cp.bank : 'Geral',
-          paymentType: 'credito',
-          personId: cp.personId || cp.payerPersonId || state.people[0]?.id || 'eu',
-          year: cp.year,
-          month: cp.month,
-          iso: cp.dateIso,
-          createdIso: cp.dateIso,
-          notes: cp.note || 'Pagamento / abatimento registrado',
-          amount: -Math.abs(Number(cp.amount || 0))
-        }));
-        const displayList = [...paymentTxRows, ...list];
+        const remainingTop = roundCents(sum(list.filter(t => !isPersonBankPaid(state.y, state.m, t.bank, t.personId))));
+        const paidScope = roundCents(total - remainingTop);
+        const displayList = list;
         const personLabel = validPerson ? state.people.find(p=>p.id===validPerson)?.name.toUpperCase() : 'TODAS';
         const bankLabel = validBank ? validBank.toUpperCase() : 'TODOS OS BANCOS';
         container.innerHTML = `
@@ -1934,7 +1980,7 @@
               <div style="margin:0 0 16px">
                 <p class="tabular-nums ${remainingTop > 0 ? '' : 'text-gain'}" style="margin:0;font-size:32px;font-weight:800">${fmt(remainingTop)}</p>
                 ${paidScope > 0
-                  ? `<p style="margin:2px 0 0;font-size:12px;color:var(--muted)">Falta pagar atual · Bruto: ${fmt(total)} · Abatido: <strong class="text-gain">${fmt(paidScope)}</strong></p>`
+                  ? `<p style="margin:2px 0 0;font-size:12px;color:var(--muted)">Falta pagar atual · Bruto: ${fmt(total)} · Marcado como pago: <strong class="text-gain">${fmt(paidScope)}</strong></p>`
                   : `<p style="margin:2px 0 0;font-size:12px;color:var(--muted)">Falta pagar atual</p>`}
               </div>
 
@@ -1950,14 +1996,7 @@
                 <button type="button" class="chip" aria-pressed="${validBank === ''}" onclick="filterBankCre='';render()">Todos os bancos</button>
                 ${bankNames.map(bName => {
                   const bColor = state.banks.find(b => b.name === bName)?.color || BANK_COLORS[bName] || '#8291AE';
-                  const bSumGross = sum(byPerson.filter(t => t.bank === bName));
-                  const bPaid = roundCents(sum((state.cardPayments || []).filter(cp =>
-                    cp.year === state.y &&
-                    cp.month === state.m &&
-                    cp.bank === bName &&
-                    (!validPerson ? true : cp.personId === validPerson)
-                  )));
-                  const bRem = roundCents(bSumGross - bPaid);
+                  const bRem = roundCents(sum(byPerson.filter(t => t.bank === bName && !isPersonBankPaid(state.y, state.m, t.bank, t.personId))));
                   return `<button type="button" class="chip chip-bank" style="--bank-color:${bColor}" aria-pressed="${validBank === bName}" onclick="filterBankCre='${escapeHtml(bName).replace(/'/g,"\'")}';render()">
                     <span class="bank-chip-dot" style="background:${bColor}"></span>
                     <span>${escapeHtml(bName)}</span>
@@ -2465,54 +2504,60 @@
       }));
     }
 
+    function getPersonBankKey(year, month, bank, personId) {
+      return `${year}-${String(month + 1).padStart(2, '0')}|${bank}|${personId}`;
+    }
+
+    function isPersonBankPaid(year, month, bank, personId) {
+      return state.personCardStatus?.[getPersonBankKey(year, month, bank, personId)] === 'pago';
+    }
+
+    function togglePersonCardStatus(bankScope, personId) {
+      const creditMonth = state.tx.filter(t => t.year === state.y && t.month === state.m && t.paymentType === 'credito' && t.personId === personId);
+      const banks = bankScope ? [bankScope] : [...new Set(creditMonth.map(t => t.bank))];
+      if (!banks.length) return;
+      const allPaid = banks.every(b => isPersonBankPaid(state.y, state.m, b, personId));
+      const nextStatus = allPaid ? 'pendente' : 'pago';
+      commitState(s => {
+        const nextMap = { ...(s.personCardStatus || {}) };
+        banks.forEach(b => {
+          nextMap[getPersonBankKey(s.y, s.m, b, personId)] = nextStatus;
+        });
+        return { ...s, personCardStatus: nextMap };
+      });
+      const pName = state.people.find(p => p.id === personId)?.name || 'Pessoa';
+      showToast(`${pName} marcado como ${nextStatus === 'pago' ? 'Pago' : 'Pendente'}!`);
+    }
+
+    function getPersonPendingAmount(creditList, personId, bankScope) {
+      const items = creditList.filter(t => t.personId === personId && (!bankScope || t.bank === bankScope));
+      const pending = items.filter(t => !isPersonBankPaid(state.y, state.m, t.bank, personId));
+      return roundCents(sum(pending));
+    }
+
     function renderCreditAbatementPanel(creditAll, validBank, validPerson) {
+      const myId = state.people[0]?.id || 'eu';
       const scopeTx = creditAll.filter(t =>
         (!validBank || t.bank === validBank) &&
         (!validPerson || t.personId === validPerson)
       );
-      const grossScope = sum(scopeTx);
 
-      const payments = (state.cardPayments || []).filter(cp =>
-        cp.year === state.y &&
-        cp.month === state.m &&
-        (!validBank ? true : cp.bank === validBank) &&
-        (!validPerson ? true : cp.personId === validPerson)
-      );
-      const paidTotal = roundCents(sum(payments));
-      const remainingScope = roundCents(grossScope - paidTotal);
+      const rows = state.people
+        .filter(p => !validPerson || p.id === validPerson)
+        .map(p => {
+          const pTx = scopeTx.filter(t => t.personId === p.id);
+          const totalVal = roundCents(sum(pTx));
+          const pendingVal = getPersonPendingAmount(scopeTx, p.id, validBank);
+          const paidVal = roundCents(totalVal - pendingVal);
+          const banks = [...new Set(pTx.map(t => t.bank))];
+          const allPaid = banks.length > 0 && pendingVal === 0;
+          return { p, totalVal, pendingVal, paidVal, banks, allPaid, count: pTx.length };
+        })
+        .filter(r => r.totalVal !== 0 || r.count > 0);
 
-      // Resumo global do cartão no mês (todos os bancos/pessoas) para salário restante
-      const allPaidMonth = roundCents(sum((state.cardPayments || []).filter(cp => cp.year === state.y && cp.month === state.m)));
-      const allCreditGross = sum(creditAll);
-      const allCreditRemaining = roundCents(allCreditGross - allPaidMonth);
-
-      const myId = state.people[0]?.id || 'eu';
-      const myCreditGross = sum(creditAll.filter(t => t.personId === myId));
-      const myCreditPaid = sum((state.cardPayments || []).filter(cp =>
-        cp.year === state.y &&
-        cp.month === state.m &&
-        (cp.payerPersonId ? cp.payerPersonId === myId : (cp.personId === myId || (!cp.personId && !cp.bank)))
-      ));
-      const myCreditRemaining = roundCents(myCreditGross - myCreditPaid);
-      // Cálculo seguro usando state.tx e f.v (corrigindo TypeError de state.txs)
-      const monthDebAll = (state.tx || []).filter(t => t.year === state.y && t.month === state.m && t.paymentType === 'debito');
-      const monthFixedTotal = (state.fixed || []).reduce((acc, f) => acc + Number(f.v || 0), 0);
-      const monthDebitTotal = sum(monthDebAll);
-      const salaryLeftAfterAll = state.sal - monthFixedTotal - monthDebitTotal - myCreditRemaining;
-
-      const paidByPerson = {};
-      payments.forEach(cp => {
-        const pid = cp.payerPersonId || myId;
-        paidByPerson[pid] = roundCents((paidByPerson[pid] || 0) + Number(cp.amount || 0));
-      });
-      const paidBySummary = Object.entries(paidByPerson)
-        .map(([pid, amt]) => `${state.people.find(p => p.id === pid)?.name || 'Eu'}: ${fmt(amt)}`)
-        .join(' · ');
-
-      const defaultPayerId = validPerson || myId;
-      const payerOptions = state.people.map(p =>
-        `<option value="${p.id}" ${p.id === defaultPayerId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
-      ).join('');
+      const pendingOthers = roundCents(rows.filter(r => r.p.id !== myId).reduce((acc, r) => acc + r.pendingVal, 0));
+      const pendingMine = roundCents(rows.filter(r => r.p.id === myId).reduce((acc, r) => acc + r.pendingVal, 0));
+      const pendingTotal = roundCents(pendingOthers + pendingMine);
 
       const scopeLabel = [
         validBank || 'Todos os bancos',
@@ -2520,62 +2565,71 @@
       ].join(' · ');
 
       const bankArg = validBank ? `'${escapeHtml(validBank).replace(/'/g, "\'")}'` : "''";
-      const personArg = validPerson ? `'${escapeHtml(validPerson).replace(/'/g, "\'")}'` : "''";
 
       return `
         <div class="abate-panel">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
             <div>
-              <strong style="font-size:14px">✅ Abatimento e saldo restante do cartão</strong>
+              <strong style="font-size:15px">✅ Status de pagamento por pessoa</strong>
               <div style="font-size:12px;color:var(--muted)">Escopo atual: ${escapeHtml(scopeLabel)} · ${MN[state.m]}/${state.y}</div>
             </div>
-            <span class="chip" style="cursor:default">Fatura total restante: <strong class="tabular-nums text-gold">${fmt(allCreditRemaining)}</strong></span>
+            <span class="chip" style="cursor:default">Falta no total: <strong class="tabular-nums ${pendingTotal > 0 ? 'text-gold' : 'text-gain'}">${fmt(pendingTotal)}</strong></span>
           </div>
 
-          <div class="abate-grid">
+          <div class="p-summary-grid">
             <div class="abate-stat">
-              <div class="abate-stat-label">Bruto no escopo</div>
-              <div class="abate-stat-val tabular-nums">${fmt(grossScope)}</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px">Pago/abatido: <strong class="text-gain">${fmt(paidTotal)}</strong></div>
+              <div class="abate-stat-label">Falta eu pagar (minha parte)</div>
+              <div class="abate-stat-val tabular-nums ${pendingMine > 0 ? 'text-loss' : 'text-gain'}">${fmt(pendingMine)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">${pendingMine === 0 ? 'Sua parte está paga' : 'Pendente'}</div>
             </div>
             <div class="abate-stat">
-              <div class="abate-stat-label">${validPerson && validPerson !== myId ? 'Falta essa pessoa te pagar' : 'Falta pagar no escopo'}</div>
-              <div class="abate-stat-val tabular-nums ${remainingScope > 0 ? 'text-loss' : 'text-gain'}">${fmt(remainingScope)}</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px">${remainingScope === 0 && grossScope > 0 ? 'Quitado neste escopo' : 'Após abatimentos'}</div>
+              <div class="abate-stat-label">Falta outras pessoas me pagarem</div>
+              <div class="abate-stat-val tabular-nums ${pendingOthers > 0 ? 'text-gold' : 'text-gain'}">${fmt(pendingOthers)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">${pendingOthers === 0 ? 'Todo mundo já pagou' : 'Aguardando pagamento'}</div>
             </div>
-            ${validPerson && validPerson !== myId ? `
             <div class="abate-stat">
-              <div class="abate-stat-label">Abatido por esta pessoa</div>
-              <div class="abate-stat-val tabular-nums text-gain">${fmt(paidTotal)}</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px">Total já pago no escopo</div>
-            </div>` : ''}
+              <div class="abate-stat-label">Total pendente no escopo</div>
+              <div class="abate-stat-val tabular-nums ${pendingTotal > 0 ? '' : 'text-gain'}">${fmt(pendingTotal)}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">${rows.filter(r => !r.allPaid).length} pessoa(s) pendente(s)</div>
+            </div>
           </div>
 
-          <form class="abate-form-row" onsubmit="addCardPayment(event, ${bankArg}, ${personArg})">
-            <select name="payerPersonId" class="field" style="max-width:185px" aria-label="Quem pagou" title="Quem pagou">
-              ${payerOptions}
-            </select>
-            <input type="text" name="payAmount" class="field" inputmode="decimal" placeholder="Valor pago / abatido (ex.: 331,33)" style="max-width:230px" required />
-            <input type="text" name="payNote" class="field" placeholder="Obs. opcional (ex.: Pix / fatura)" style="flex:1;min-width:160px" maxlength="60" />
-            <button type="submit" class="btn btn-gold">Abater valor</button>
-          </form>
-
-          ${payments.length ? `
-            <div style="font-size:12px;color:var(--muted)">Quem pagou neste escopo: <strong class="text-gain">${escapeHtml(paidBySummary)}</strong></div>
-            <div class="abate-history">
-              ${payments.map(cp => {
-                const payerName = state.people.find(p => p.id === (cp.payerPersonId || myId))?.name || 'Eu';
-                const scopePerson = cp.personId ? (state.people.find(p => p.id === cp.personId)?.name || '') : '';
-                const label = [`Pago por ${payerName}`, cp.bank !== 'TODOS' ? cp.bank : 'Geral', scopePerson ? `fatura ${scopePerson}` : '', cp.note, fd(cp.dateIso)].filter(Boolean).join(' · ');
-                return `
-                  <span class="abate-tag">
-                    <span>- ${fmt(cp.amount)} (${escapeHtml(label)})</span>
-                    <button type="button" title="Remover abatimento" onclick="removeCardPayment(${cp.id})">✕</button>
-                  </span>
-                `;
-              }).join('')}
+          ${rows.length ? `
+            <div class="people-status-table-wrap">
+              <table class="people-status-table">
+                <thead>
+                  <tr>
+                    <th>Pessoa</th>
+                    <th>Total</th>
+                    <th>Falta pagar</th>
+                    <th style="text-align:right">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.map(r => {
+                    const isMe = r.p.id === myId;
+                    const labelRole = isMe ? 'Minha parte' : 'Deve para mim';
+                    return `
+                      <tr class="${r.allPaid ? 'is-paid-row' : ''}">
+                        <td>
+                          <strong>${escapeHtml(r.p.name.toUpperCase())}</strong>
+                          <div style="font-size:11px;color:var(--muted)">${labelRole} · ${r.count} ${r.count === 1 ? 'lançamento' : 'lançamentos'}</div>
+                        </td>
+                        <td class="tabular-nums">${fmt(r.totalVal)}</td>
+                        <td class="tabular-nums ${r.pendingVal > 0 ? (isMe ? 'text-loss' : 'text-gold') : 'text-gain'}"><strong>${fmt(r.pendingVal)}</strong></td>
+                        <td style="text-align:right">
+                          <button type="button" class="p-status-btn ${r.allPaid ? 'is-paid' : 'is-pending'}" onclick="togglePersonCardStatus(${bankArg}, '${r.p.id}')" title="Clique para alternar entre Pendente e Pago">
+                            <span class="month-status-dot" style="background:${r.allPaid ? 'var(--gain)' : 'var(--gold)'}"></span>
+                            <span>${r.allPaid ? 'Pago' : 'Pendente'}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
             </div>
-          ` : ''}
+          ` : `<div style="font-size:13px;color:var(--muted);padding:12px 0">Nenhum lançamento de crédito neste filtro.</div>`}
         </div>
       `;
     }
