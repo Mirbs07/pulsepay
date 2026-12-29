@@ -2428,13 +2428,14 @@
         const personName = state.people.find(p => p.id === t.personId)?.name || 'Removido';
         const color = state.banks.find(b => b.name === t.bank)?.color || BANK_COLORS[t.bank] || '#3a3746';
         const initials = (t.bank || 'PP').slice(0, 2).toUpperCase();
+        const isPaid = t.status === 'pago' || (t.paymentType === 'credito' && isPersonBankPaid(t.year, t.month, t.bank, t.personId));
         return `
-          <div class="tx-row ${t.status === 'pago' ? 'is-paid' : ''}">
+          <div class="tx-row ${isPaid ? 'is-paid' : ''}">
             <span class="bank-badge" style="background:${color}">${escapeHtml(initials)}</span>
             <div style="min-width:0">
               <div style="font-size:14px;font-weight:700;overflow-wrap:anywhere">${escapeHtml(t.place)}</div>
               <div style="font-size:12px;color:var(--muted);margin-top:2px">
-                ${escapeHtml(t.bank)} · ${t.paymentType === 'credito' ? 'Crédito' : 'Débito'} · ${escapeHtml(personName)}${t.installment ? ` · <strong>${escapeHtml(t.installment)}</strong>` : ''} · <button type="button" class="tx-paid-btn ${t.status === 'pago' ? 'paid' : ''}" onclick="toggleTxPaid(${t.id})">${t.status === 'pago' ? 'Pago' : 'Pendente'}</button>
+                ${escapeHtml(t.bank)} · ${t.paymentType === 'credito' ? 'Crédito' : 'Débito'} · ${escapeHtml(personName)}${t.installment ? ` · <strong>${escapeHtml(t.installment)}</strong>` : ''} · <button type="button" class="tx-paid-btn ${isPaid ? 'paid' : ''}" onclick="toggleTxPaid(${t.id})">${isPaid ? 'Pago' : 'Pendente'}</button>
               </div>
               <div style="font-size:12px;color:var(--muted)">
                 ${MN[t.month]}/${t.year}${t.createdIso && t.createdIso !== t.iso ? ` · Cad. ${fd(t.createdIso)}` : ''}${t.notes ? ` · ${escapeHtml(t.notes)}` : ''}
@@ -2497,11 +2498,55 @@
       showToast('Pagamento/abatimento removido.');
     }
 
-    function toggleTxPaid(id) {
-      commitState(s => ({
+    // Sincroniza automaticamente o status do mês (Pago/Pendente)
+    // com base nos lançamentos individuais e status por pessoa/cartão
+    function syncMonthStatusFromTx(s, year, month) {
+      const mKey = mk(year, month);
+      const monthTx = s.tx.filter(t => t.year === year && t.month === month);
+      if (!monthTx.length) return s;
+
+      const allPaid = monthTx.every(t => {
+        if (t.paymentType === 'credito') {
+          return t.status === 'pago' || s.personCardStatus?.[getPersonBankKey(year, month, t.bank, t.personId)] === 'pago';
+        }
+        return t.status === 'pago';
+      });
+
+      return {
         ...s,
-        tx: s.tx.map(t => t.id === id ? { ...t, status: t.status === 'pago' ? 'pendente' : 'pago' } : t)
-      }));
+        monthStatus: {
+          ...s.monthStatus,
+          [mKey]: allPaid ? 'pago' : 'pendente'
+        }
+      };
+    }
+
+    function toggleTxPaid(id) {
+      commitState(s => {
+        const target = s.tx.find(t => t.id === id);
+        if (!target) return s;
+        const nextStatus = target.status === 'pago' ? 'pendente' : 'pago';
+
+        const updatedTx = s.tx.map(t =>
+          t.id === id ? { ...t, status: nextStatus } : t
+        );
+
+        const nextPersonMap = { ...(s.personCardStatus || {}) };
+        if (target.paymentType === 'credito') {
+          const sameGroup = updatedTx.filter(t =>
+            t.year === target.year &&
+            t.month === target.month &&
+            t.paymentType === 'credito' &&
+            t.bank === target.bank &&
+            t.personId === target.personId
+          );
+          const groupAllPaid = sameGroup.length > 0 && sameGroup.every(t => t.status === 'pago');
+          nextPersonMap[getPersonBankKey(target.year, target.month, target.bank, target.personId)] = groupAllPaid ? 'pago' : 'pendente';
+        }
+
+        const nextState = { ...s, tx: updatedTx, personCardStatus: nextPersonMap };
+        return syncMonthStatusFromTx(nextState, target.year, target.month);
+      });
     }
 
     function getPersonBankKey(year, month, bank, personId) {
@@ -2518,13 +2563,30 @@
       if (!banks.length) return;
       const allPaid = banks.every(b => isPersonBankPaid(state.y, state.m, b, personId));
       const nextStatus = allPaid ? 'pendente' : 'pago';
+
       commitState(s => {
         const nextMap = { ...(s.personCardStatus || {}) };
         banks.forEach(b => {
           nextMap[getPersonBankKey(s.y, s.m, b, personId)] = nextStatus;
         });
-        return { ...s, personCardStatus: nextMap };
+
+        const updatedTx = s.tx.map(t => {
+          if (
+            t.year === s.y &&
+            t.month === s.m &&
+            t.paymentType === 'credito' &&
+            t.personId === personId &&
+            banks.includes(t.bank)
+          ) {
+            return { ...t, status: nextStatus };
+          }
+          return t;
+        });
+
+        const nextState = { ...s, tx: updatedTx, personCardStatus: nextMap };
+        return syncMonthStatusFromTx(nextState, s.y, s.m);
       });
+
       const pName = state.people.find(p => p.id === personId)?.name || 'Pessoa';
       showToast(`${pName} marcado como ${nextStatus === 'pago' ? 'Pago' : 'Pendente'}!`);
     }
