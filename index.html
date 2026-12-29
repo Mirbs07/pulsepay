@@ -170,7 +170,6 @@
       color: #ffd8e0;
     }
 
-
     .search-inline-wrap {
       position: relative;
       display: flex;
@@ -226,7 +225,6 @@
       font-weight: 700;
       color: var(--muted);
     }
-
 
     /* Barra flutuante de ação rápida */
     .quick-dock {
@@ -328,7 +326,6 @@
       }
     }
 
-
     /* Painel de abatimento / pagamento parcial por cartão e pessoa */
     .abate-panel {
       margin-top: 16px;
@@ -411,7 +408,6 @@
       background: rgba(108, 228, 173, 0.14);
       color: var(--gain);
     }
-
 
     /* Tabela simples de status por pessoa (Pendente / Pago) */
     .people-status-table-wrap {
@@ -1416,6 +1412,12 @@
       'Santander': '🟥',
       'Banco do Brasil': '🟨'
     };
+    const CARD_DUE_DAYS = {
+      'Mercado Pago': 11,
+      'Nubank': 22,
+      'Itaú': 23,
+      'Itau': 23
+    };
     const PEOPLE_COLORS = ['#e0113a','#f8d117','#45cf9b','#7c8cff','#ff8c42','#c77dff'];
     const SORTS = [
       ['date_desc', 'Data (recente)'],
@@ -1750,7 +1752,6 @@
       ['gra', 'Gráficos', '📊'],
       ['his', 'Histórico', '🕒']
     ];
-
 
     function onInlineSearchInput(type, val) {
       if (type === 'cre') searchQueryCre = val;
@@ -3118,6 +3119,7 @@
       const isPaid = state.monthStatus?.[mKey] === 'pago';
       const statusLabel = isPaid ? '✅ Pago' : '⏳ Pendente';
       const monthCode = MN[monthIndex].toUpperCase();
+      const monthNum = String(monthIndex + 1).padStart(2, '0');
 
       const porCartao = {};
       const porPessoa = {};
@@ -3140,11 +3142,13 @@
         .sort((a, b) => b[1].total - a[1].total)
         .map(([bank, info]) => {
           const emoji = BANK_EMOJIS[bank] || '💳';
+          const dueDay = CARD_DUE_DAYS[bank];
+          const dueLabel = dueDay ? ` (vence dia ${String(dueDay).padStart(2, '0')}/${monthNum})` : '';
           const detalhePessoas = Object.entries(info.pessoas)
             .sort((a, b) => b[1] - a[1])
             .map(([pNome, pVal]) => `👤 ${pNome}: ${fmt(pVal)}`)
             .join(' | ');
-          return `   ${emoji} ${bank}: ${fmt(info.total)}\n      └ ${detalhePessoas}`;
+          return `   ${emoji} ${bank}${dueLabel}: ${fmt(info.total)}\n      └ ${detalhePessoas}`;
         });
 
       const linhasPessoas = Object.entries(porPessoa)
@@ -3170,6 +3174,15 @@
       ].join('\n');
     }
 
+    function buildDueDatesObservation() {
+      return [
+        '📌 Observação — Vencimento dos cartões:',
+        '• Mercado Pago: vence até o dia 11 de cada mês',
+        '• Nubank: vence até o dia 22 de cada mês',
+        '• Itaú: vence dia 23 de cada mês'
+      ].join('\n');
+    }
+
     function openShareModal(type = 'credito') {
       const isDeb = type === 'debito';
       const applyPerson = !isDeb && Boolean(filterPerson);
@@ -3183,7 +3196,8 @@
       const mDeb = sum(monthlyList.filter(t => t.paymentType === 'debito'));
       const titleLabel = isDeb ? 'Resumo Débito' : 'Resumo Crédito';
       document.getElementById('shareModalTitle').textContent = `${titleLabel} para compartilhar`;
-      document.getElementById('shareText').value = buildMonthCardAndPersonBlock(monthlyList, mCre, mDeb, state.y, state.m);
+      const body = buildMonthCardAndPersonBlock(monthlyList, mCre, mDeb, state.y, state.m);
+      document.getElementById('shareText').value = isDeb ? body : `${body}\n\n${buildDueDatesObservation()}`;
       openModal('shareModal');
     }
 
@@ -3199,6 +3213,8 @@
         `Total acumulado no ano: ${fmt(yearTotalAll)}`,
         `• Crédito anual: ${fmt(yearTotalCre)}`,
         `• Débito anual: ${fmt(yearTotalDeb)}`,
+        '',
+        buildDueDatesObservation(),
         '━━━━━━━━━━━━━━━━━━━━'
       ];
 
